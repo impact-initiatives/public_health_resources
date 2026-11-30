@@ -49,8 +49,7 @@ drc_mort <- phr::HouseholdData$new(
   dataset_name = "DRC MSNA 2026 Household"
 )
 
-# write.csv(x = drc_mort$export_variable_schema(), file = "hh_variable_schema.csv")
-
+write.csv(drc_mort$get("..variable_schema"), "hh_variable_schema.csv", row.names = FALSE)
 drc_mort$set(
   field = "..variable_schema",
   value = read.csv(file = "hh_variable_schema.csv")
@@ -89,7 +88,7 @@ drc_mort$add_linked_dataset(
 )
 
 
-# write.csv(x = roster$export_variable_schema(), file = "roster_variable_schema.csv")
+write.csv(roster$get("..variable_schema"),   "roster_variable_schema.csv", row.names = FALSE)
 # View(roster$export_indicator_schema())
 # View(roster$export_variable_schema())
 # View(roster$data_diagnose(stage = "raw"))
