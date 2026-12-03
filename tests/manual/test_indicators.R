@@ -292,6 +292,41 @@ comparison |>                                                   # CI width phr /
                    n_phr_ci_NA = sum(is.na(phr_low)),
                    n_at_ci_NA  = sum(is.na(at_low)))
 
+# 5.7 Step 2 check: phr_at_calc(), the new entry point ----------------------
+# One call per indicator, results in phr's columns.
+# Look for:
+#   - no option rows for the NA answer;
+#   - every cat / select-multiple option once per province + Overall
+#     (step2_option_count: the same n for every option of an indicator);
+#   - pnta in ituri at 0 with its denominator;
+#   - no negative lower_ci for proportions;
+#   - all_na: NA estimate with note "no non-missing values in this group";
+#   - added options (n_unweighted 0): a sensible analysis_key.
+pct <- 100
+d_na <- srvyr::mutate(design_at, all_na = NA_real_)   # all-NA variable (D9)
+
+step2 <- dplyr::bind_rows(
+  phr_at_calc(design_at, "prop",   "resp_gender_01", multiplier = pct),
+  phr_at_calc(design_at, "prop",   "resp_gender_01", group_var = "admin1_enq", multiplier = pct),
+  phr_at_calc(design_at, "mean",   "resp_age",       group_var = "admin1_enq"),
+  phr_at_calc(design_at, "median", "hh_size"),
+  phr_at_calc(design_at, "ratio",  "num_children", denom_var = "hh_size", group_var = "admin1_enq"),
+  phr_at_calc(design_at, "cat",    "wash_drinking_water_source", group_var = "admin1_enq", multiplier = pct),
+  phr_at_calc(design_at, "select_multiple_cat", "prot_needs_1_services",
+              group_var = "admin1_enq", multiplier = pct, sm_separator = sm_sep),
+  phr_at_calc(d_na,      "mean",   "all_na")
+)
+
+print(step2[, c("indicator_name", "group_name", "point.estimate", "lower_ci", "upper_ci",
+                "n_unweighted", "denom_unweighted", "note")], n = Inf, width = Inf)
+
+step2_option_count <- dplyr::count(step2, variable, indicator_name)
+print(step2_option_count, n = Inf)
+
+step2_added <- subset(step2, n_unweighted == 0)[, c("indicator_name", "group_name",
+                                                    "denom_unweighted", "analysis_key", "note")]
+print(step2_added, n = Inf, width = Inf)
+
 # 6. Export to Excel ---------------------------------------------------------
 dir.create("outputs", showWarnings = FALSE)
 openxlsx::write.xlsx(
@@ -304,7 +339,8 @@ openxlsx::write.xlsx(
     comparison          = comparison,
     b4_check            = b4_check,
     ratio_check         = ratio_check,
-    sm_check            = sm_check
+    sm_check            = sm_check,
+    step2_phr_at_calc   = step2
   ),
   file = "outputs/test_indicators_results.xlsx",
   overwrite = TRUE
