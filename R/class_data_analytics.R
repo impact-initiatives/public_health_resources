@@ -546,8 +546,14 @@ DataAnalytics <- R6::R6Class(
     #' After storing the results, \code{private$..post_run_analysis()} is called to
     #' allow subclasses to perform additional analysis steps.
     #'
+    #' @param engine Character; the calculation engine used for every indicator,
+    #'   for both the weighted and the unweighted results.
+    #'   \code{"analysistools"} (default) uses \code{phr_at_calc()};
+    #'   \code{"phr"} uses phr's own \code{phr_calc_survey_*} functions.
+    #'
     #' @return Invisibly returns self.
-    run_analysis = function() {
+    run_analysis = function(engine = c("analysistools", "phr")) {
+      engine <- match.arg(engine)
       origin <- paste0(private$..dataset_name, "$run_analysis")
 
       private$..phr_try({
@@ -598,7 +604,8 @@ DataAnalytics <- R6::R6Class(
               inputs = inputs,
               set_role = set_role,
               nested = nested,
-              origin = origin
+              origin = origin,
+              engine = engine
             )
             if (!is.null(set_results)) {
               all_results[[set_role]] <- set_results
@@ -3756,6 +3763,9 @@ DataAnalytics <- R6::R6Class(
     #   \code{private$..resolve_value_map_reference()} when they are not found
     #   in \code{private$..variable_map}. Defaults to \code{private$..value_map} when
     #   \code{NULL}.
+    # @param engine Character; \code{"analysistools"} (default) runs each plan
+    #   row through \code{phr_at_calc()}, \code{"phr"} through phr's own
+    #   \code{phr_calc_survey_*} functions.
     #
     # @return A tibble of analysis results, one row per indicator (or one row per
     #   disaggregation group when disaggregation is specified).
@@ -3764,7 +3774,8 @@ DataAnalytics <- R6::R6Class(
       analysis_plan,
       high_design_complexity = FALSE,
       variable_map = NULL,
-      value_map = NULL
+      value_map = NULL,
+      engine = "analysistools"
     ) {
       origin <- "phr_calc_survey_from_plan"
       phrutils::phr_message(
@@ -3806,6 +3817,11 @@ DataAnalytics <- R6::R6Class(
         origin = origin,
         hint = private$..phr_txt("Check that your data_analysis_plan follows the expected template.")
       )
+
+      # --- Engine (Step 3.1)
+      if (!engine %in% c("analysistools", "phr")) {
+        phrutils::phr_error(origin, paste0("Unknown engine: '", engine, "'. Use 'analysistools' or 'phr'."))
+      }
 
       # --- Initialize results holder
       results <- list()
@@ -3888,7 +3904,23 @@ DataAnalytics <- R6::R6Class(
           )
         )
 
-        # --- Internal helper for one calculation
+        # --- analysistools engine: one call per plan row
+        if (identical(engine, "analysistools")) {
+          results[[i]] <- private$..phr_calc_plan_row_at(
+            design = design,
+            plan_row = i,
+            calculation = calc_type,
+            var_name = var_name,
+            denom_var = denom_var,
+            disaggregation = disagg,
+            indicator_name = indicator,
+            indicator_unit = unit,
+            multiplier = mult
+          )
+          next
+        }
+
+        # --- phr engine: internal helper for one calculation
         run_single_calc <- function(
           design_subset,
           group_value = NA_character_
@@ -4077,6 +4109,51 @@ DataAnalytics <- R6::R6Class(
         paste(private$..phr_txt("Completed"), nrow(analysis_plan), private$..phr_txt("indicators successfully."))
       )
       return(out)
+    },
+
+    # One analysis plan row with the analysistools engine (Step 3.2).
+    #
+    # Calls phr_at_calc() once (A3). The disaggregation goes in as group_var,
+    # so analysistools does the grouping itself (A4). As with the phr engine,
+    # a disaggregated row returns only the group rows (no Overall row).
+    # A disaggregation column that is not in the data falls back to
+    # "Overall" (to be replaced by a log entry in Step 3.3, B2).
+    #
+    # @param design A srvyr survey design (weighted or unweighted).
+    # @param plan_row Row number in the analysis plan.
+    # @param calculation Calculation name, as written in the plan (lower case).
+    # @param var_name,denom_var Resolved column names (denom_var for ratios).
+    # @param disaggregation Resolved grouping column, or NULL.
+    # @param indicator_name,indicator_unit,multiplier From the plan row.
+    # @return A tibble in phr's result columns, starting with plan_row and
+    #   with calculation after disaggregation_value.
+    ..phr_calc_plan_row_at = function(design,
+                                      plan_row,
+                                      calculation,
+                                      var_name,
+                                      denom_var,
+                                      disaggregation,
+                                      indicator_name,
+                                      indicator_unit,
+                                      multiplier) {
+      in_data <- !is.null(disaggregation) && disaggregation %in% names(design$variables)
+      group_var <- if (in_data) disaggregation else NA_character_
+
+      out <- phr_at_calc(
+        design = design,
+        calculation = calculation,
+        var_name = var_name,
+        denom_var = denom_var,
+        group_var = group_var,
+        indicator_name = indicator_name,
+        indicator_unit = indicator_unit,
+        multiplier = multiplier
+      )
+
+      out$plan_row <- plan_row
+      out$calculation <- calculation
+      out <- dplyr::relocate(out, "plan_row", .before = 1)
+      dplyr::relocate(out, "calculation", .after = "disaggregation_value")
     },
 
     # Resolve a field-name set (as returned by the pre_run_* hooks) into the
@@ -4291,9 +4368,11 @@ DataAnalytics <- R6::R6Class(
     # @param set_role Character role name for this input set.
     # @param nested Logical; TRUE when multiple sets are being processed.
     # @param origin Character origin label for messages.
+    # @param engine Character; "analysistools" or "phr", passed to
+    #   ..phr_calc_survey_from_plan for both the weighted and unweighted runs.
     # @return A named list with elements survey_design and base, or NULL when
     #   the set could not be analysed.
-    ..run_analysis_for_set = function(inputs, set_role, nested, origin) {
+    ..run_analysis_for_set = function(inputs, set_role, nested, origin, engine = "analysistools") {
       if (is.null(inputs$survey_design)) {
         if (nested) {
           phrutils::phr_warning(
@@ -4335,7 +4414,8 @@ DataAnalytics <- R6::R6Class(
         private$..phr_calc_survey_from_plan(
           design = inputs$survey_design,
           analysis_plan = dap_df,
-          variable_map = inputs$variable_map
+          variable_map = inputs$variable_map,
+          engine = engine
         ),
         on_error = "warn",
         origin = origin,
@@ -4356,7 +4436,8 @@ DataAnalytics <- R6::R6Class(
             private$..phr_calc_survey_from_plan(
               design = base_design,
               analysis_plan = dap_df,
-              variable_map = inputs$variable_map
+              variable_map = inputs$variable_map,
+              engine = engine
             ),
             on_error = "warn",
             origin = origin,
@@ -4987,9 +5068,12 @@ DataAnalytics <- R6::R6Class(
 
     # Build a DAP tibble from an analysis schema, resolving canonical variable names.
     #
-    # Translates each \code{var_name} and \code{denom_var} in \code{analysis_schema}
-    # through \code{variable_map}, then keeps only indicators whose resolved columns
-    # are present in \code{available_vars}.
+    # Translates \code{var_name}, \code{denom_var} and \code{disaggregation}
+    # through \code{variable_map}, then keeps only indicators whose resolved
+    # columns are all present in \code{available_vars}. \code{denom_var} and
+    # \code{disaggregation} are optional: blank or NA is fine. A row whose
+    # disaggregation column is missing is left out and listed in \code{issues},
+    # the same as a missing \code{var_name} (B2, Step 3.3).
     #
     # @param analysis_schema A tibble with analysis schema columns.
     # @param variable_map Named list mapping canonical names to actual column names.
@@ -5009,33 +5093,28 @@ DataAnalytics <- R6::R6Class(
         }
         return(canonical_name)
       }
+      translate_all <- function(x) purrr::map_chr(as.character(x), translate_var)
 
       schema_valid <- analysis_schema |>
         dplyr::mutate(
-          var_name_actual  = purrr::map_chr(.data$var_name,  translate_var),
-          denom_var_actual = purrr::map_chr(.data$denom_var, translate_var),
+          var_name_actual  = translate_all(.data$var_name),
+          denom_var_actual = translate_all(.data$denom_var),
+          disagg_actual    = translate_all(.data$disaggregation),
           var_exists       = .data$var_name_actual %in% available_vars,
-          denom_exists     = ifelse(
-            !is.na(.data$denom_var_actual),
-            .data$denom_var_actual %in% available_vars,
-            TRUE
-          )
-        ) |>
-        dplyr::mutate(include = .data$var_exists & .data$denom_exists)
+          denom_exists     = private$..dap_optional_var_exists(.data$denom_var_actual, available_vars),
+          disagg_exists    = private$..dap_optional_var_exists(.data$disagg_actual, available_vars),
+          include          = .data$var_exists & .data$denom_exists & .data$disagg_exists
+        )
 
       issues <- schema_valid |>
         dplyr::filter(!.data$include) |>
         dplyr::transmute(
           dataset        = dataset_label,
           indicator_name = .data$indicator_name,
-          issue = paste0(
-            "Missing variable(s): ",
-            ifelse(!.data$var_exists,
-                   paste0(.data$var_name, " (maps to: ", .data$var_name_actual, ")"),
-                   ""),
-            ifelse(!.data$denom_exists & !is.na(.data$denom_var),
-                   paste0(", ", .data$denom_var, " (maps to: ", .data$denom_var_actual, ")"),
-                   "")
+          issue = private$..dap_missing_vars_text(
+            names   = list(.data$var_name, .data$denom_var, .data$disaggregation),
+            actuals = list(.data$var_name_actual, .data$denom_var_actual, .data$disagg_actual),
+            exists  = list(.data$var_exists, .data$denom_exists, .data$disagg_exists)
           )
         )
 
@@ -5046,12 +5125,70 @@ DataAnalytics <- R6::R6Class(
           calculation    = .data$calculation,
           var_name       = .data$var_name_actual,
           denom_var      = .data$denom_var_actual,
-          disaggregation = .data$disaggregation,
+          disaggregation = .data$disagg_actual,
           multiplier     = .data$multiplier,
           indicator_unit = .data$indicator_unit
         )
 
+      private$..warn_dap_issues(issues)
+
       list(dap_df = dap_df, issues = issues)
+    },
+
+    # Warn about the indicators left out of a DAP built from a schema (B2).
+    #
+    # One warning listing each indicator and why it was left out. The
+    # issues log stays with analysis_diagnose(), which reports the same
+    # problems per schema row.
+    #
+    # @param issues The issues tibble from ..build_dap_from_schema
+    #   (columns dataset, indicator_name, issue).
+    # @return Invisibly NULL.
+    ..warn_dap_issues = function(issues) {
+      if (is.null(issues) || nrow(issues) == 0) return(invisible(NULL))
+
+      lines <- paste0("- ", issues$indicator_name, ": ", issues$issue)
+      phrutils::phr_warning(
+        paste0(private$..dataset_name, "$build_dap_from_schema"),
+        paste0(
+          nrow(issues), " indicator(s) left out of the ", issues$dataset[1],
+          " analysis plan:\n", paste(lines, collapse = "\n")
+        )
+      )
+      invisible(NULL)
+    },
+
+    # Is an optional DAP column (denom_var, disaggregation) usable?
+    #
+    # @param actual Character vector of resolved column names (NA or "" = not used).
+    # @param available_vars Character vector of column names in the data.
+    # @return Logical vector: TRUE when the column is not used, or is in the data.
+    ..dap_optional_var_exists = function(actual, available_vars) {
+      not_used <- is.na(actual) | !nzchar(trimws(actual))
+      not_used | actual %in% available_vars
+    },
+
+    # Issue text for DAP rows with missing columns.
+    #
+    # Lists every missing column as "<schema name> (maps to: <column>)",
+    # e.g. "Missing variable(s): admin2 (maps to: admin2_enq)".
+    #
+    # @param names,actuals,exists Lists of equal-length vectors, one element per
+    #   DAP column checked (var_name, denom_var, disaggregation): the name in
+    #   the schema, the resolved column, and whether it is usable.
+    # @return Character vector, one issue text per row.
+    ..dap_missing_vars_text = function(names, actuals, exists) {
+      # One text vector per DAP column: NA where the column is fine
+      per_column <- purrr::pmap(list(names, actuals, exists), function(nm, act, ok) {
+        ifelse(ok, NA_character_, paste0(nm, " (maps to: ", act, ")"))
+      })
+      # Join them row by row, skipping the NAs
+      missing <- purrr::pmap_chr(per_column, function(...) {
+        x <- c(...)
+        paste(x[!is.na(x)], collapse = ", ")
+      })
+      if (length(missing) == 0) return(character(0))   # paste0() would return one string
+      paste0("Missing variable(s): ", missing)
     },
 
     # @description Add an indicator to the data analysis plan

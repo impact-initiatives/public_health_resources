@@ -79,7 +79,7 @@ an <-household$generate_data_analytics(stage = "standardized", type = "general",
                                         analysis_config = dap)
 an$get("..data_analysis_plan")$get("..log_df")    # should be exactly your DAP rows
 an$get("..survey_design")                         # should show ids, strata and weights
-an$run_analysis()
+an$run_analysis(engine = "phr")   # phr engine = the baseline; analysistools engine in 5.8
 
 res <- an$get("..analysis_results")
 res$survey_design   # weighted (uses cluster / stratum / weight from the variable map)
@@ -327,6 +327,104 @@ step2_added <- subset(step2, n_unweighted == 0)[, c("indicator_name", "group_nam
                                                     "denom_unweighted", "analysis_key", "note")]
 print(step2_added, n = Inf, width = Inf)
 
+# Step 2.4 check: counts, n_eff, deff
+# Look for:
+#   - ratio: n_unweighted / denom_unweighted = sums of num_children / hh_size.
+#     Compare with phr's ratio rows in 5.5: tanganyika (590 / 7748) and ituri
+#     (237 / 10896) should match exactly; sud-kivu, nord-kivu and maniema can
+#     have a slightly lower denom_unweighted (households with a missing
+#     num_children are left out, D4).
+#   - n_eff: filled, not above denom_unweighted (respondents);
+#   - deff: filled, mostly between 1 and 5; NA for median and for options
+#     nobody chose (no variance);
+#   - no "counts / n_eff / deff could not be computed" in note.
+step2_counts <- dplyr::filter(step2, is.na(option) | group_name == "ituri")
+print(step2_counts[, c("indicator_name", "group_name", "n_unweighted", "denom_unweighted",
+                       "n_weighted", "denom_weighted", "n_eff", "deff")], n = Inf, width = Inf)
+sum(grepl("could not be computed", step2$note))              # should be 0
+summary(step2$deff)
+
+# 5.8 Step 3 check: the runner with both engines ----------------------------
+# (a) engine = "phr" gives the same results as before Step 3. Compared with
+#     the phr_weighted / phr_unweighted sheets of the last saved run, so run
+#     this BEFORE section 6 overwrites the file.
+old_w <- readxl::read_xlsx("outputs/test_indicators_results.xlsx", sheet = "phr_weighted")
+old_u <- readxl::read_xlsx("outputs/test_indicators_results.xlsx", sheet = "phr_unweighted")
+same_as_before <- function(new, old) {
+  cols <- c("point.estimate", "lower_ci", "upper_ci", "n_unweighted", "denom_unweighted")
+  nrow(new) == nrow(old) &&
+    identical(new$indicator_name, old$indicator_name) &&
+    isTRUE(all.equal(as.data.frame(new[cols]), as.data.frame(old[cols]),
+                     check.attributes = FALSE))
+}
+same_as_before(res$survey_design, old_w)   # should be TRUE
+same_as_before(res$base, old_u)            # should be TRUE
+
+# (b) engine = "analysistools" matches Step 1's analysistools results (5.3)
+# exactly (no rounding any more, so tolerance ~0).
+an$run_analysis(engine = "analysistools")
+res_at <- an$get("..analysis_results")
+
+step3_long <- res_at$survey_design |>
+  dplyr::mutate(
+    multiplier    = dap$multiplier[plan_row],
+    analysis_type = unname(calc_to_at[calculation]),
+    analysis_type = ifelse(calculation == "prop", "mean", analysis_type),  # B4: same values
+    var           = variable,          # ratio: "num_children/hh_size", as in at_long
+    group         = as.character(disaggregation_value),
+    new_est       = point.estimate / multiplier,
+    new_low       = lower_ci / multiplier,
+    new_upp       = upper_ci / multiplier
+  ) |>
+  dplyr::select(plan_row, indicator_name, analysis_type, var, option, group,
+                new_est, new_low, new_upp, n_unweighted, denom_unweighted, ci_method, note)
+
+step3_cmp <- dplyr::full_join(step3_long, at_long, by = c("analysis_type", "var", "option", "group")) |>
+  dplyr::mutate(
+    only_in   = dplyr::case_when(is.na(plan_row)     ~ "analysistools (5.3)",
+                                 is.na(analysis_key) ~ "runner",
+                                 TRUE                ~ ""),
+    est_match = abs(new_est - at_est) < 1e-9,
+    low_match = abs(new_low - at_low) < 1e-9,
+    upp_match = abs(new_upp - at_upp) < 1e-9
+  )
+
+# Look for:
+#   - est/low/upp_match TRUE everywhere (ratio, mean, median, prop, cat, select-multiple);
+#   - only_in: only the zero options the runner adds (D7), e.g. pnta in ituri,
+#     with new_est 0; nothing found only in 5.3;
+#   - groups: Overall rows for the NA-disaggregation rows, the 5 provinces for
+#     the admin1_enq rows (no Overall row for those, same as the phr engine);
+#   - ci_method "analysistools" on every row; res_at$base filled too.
+step3_cmp |> dplyr::count(analysis_type, est_match, low_match, upp_match)
+step3_cmp |> dplyr::filter(only_in != "") |>
+  dplyr::select(only_in, analysis_type, var, option, group, new_est, at_est)
+dplyr::count(res_at$survey_design, plan_row, group_name) |> print(n = Inf)
+table(res_at$survey_design$ci_method, useNA = "ifany")
+nrow(res_at$base)                          # should equal nrow(res_at$survey_design)
+
+# 5.9 Step 3.3a check: disaggregation resolved and checked when the DAP is built
+# Four schema rows: no disaggregation, a real column, a variable_map role
+# ("my_admin" -> admin1_enq) and a column that doesn't exist.
+# Look for:
+#   - dap_df: 3 rows; the "role" row has disaggregation "admin1_enq" (resolved);
+#   - issues: 1 row, "Missing variable(s): admin9_missing (maps to: admin9_missing)";
+#   - empty schema: 0-row dap_df and 0-row issues, no error.
+#   - 3.3b: building b33 prints one warning, "1 indicator(s) left out of the
+#     dataset analysis plan:" followed by "- missing: Missing variable(s): ...";
+#     the empty schema prints no warning.
+priv <- an$.__enclos_env__$private
+sch33 <- dap[c(1, 7, 7, 7), ]
+sch33$indicator_name <- c("no_disagg", "column", "role", "missing")
+sch33$disaggregation <- c(NA, "admin1_enq", "my_admin", "admin9_missing")
+b33 <- priv$..build_dap_from_schema(sch33,
+                                    variable_map   = list(my_admin = "admin1_enq"),
+                                    available_vars = names(dv))
+b33$dap_df[, c("indicator_name", "var_name", "disaggregation")]
+b33$issues
+b33_empty <- priv$..build_dap_from_schema(sch33[0, ], variable_map = list(), available_vars = names(dv))
+c(nrow(b33_empty$dap_df), nrow(b33_empty$issues))   # 0 0
+
 # 6. Export to Excel ---------------------------------------------------------
 dir.create("outputs", showWarnings = FALSE)
 openxlsx::write.xlsx(
@@ -340,7 +438,10 @@ openxlsx::write.xlsx(
     b4_check            = b4_check,
     ratio_check         = ratio_check,
     sm_check            = sm_check,
-    step2_phr_at_calc   = step2
+    step2_phr_at_calc   = step2,
+    step3_at_weighted   = res_at$survey_design,
+    step3_at_unweighted = res_at$base,
+    step3_comparison    = step3_cmp
   ),
   file = "outputs/test_indicators_results.xlsx",
   overwrite = TRUE

@@ -8,7 +8,7 @@
 #   phr_at_calc()            <- the one entry point: everything else calls this
 #     phr_at_call()          <- runs analysistools (the only place that does)
 #     phr_at_to_phr()        <- converts its results to phr's columns
-#     (2.4: counts, n_eff, deff are added here)
+#     phr_at_add_counts()    <- ratio counts as sums, n_eff, deff
 #
 # Callers: the analysis plan runner (Step 3), table_frequency (Step 7.2) and
 # the old phr_calc_*_single functions, which become thin wrappers (Step 7.1).
@@ -107,9 +107,12 @@ phr_at_analysis_type <- function(calculation) {
 #' Calculate one indicator with analysistools, in phr's result format
 #'
 #' The one function the rest of phr calls. Runs analysistools
-#' (\code{phr_at_call()}) and converts its results to phr's columns
-#' (\code{phr_at_to_phr()}). Never stops: if something fails, it returns one
-#' row with \code{NA} estimates and the reason in \code{note}.
+#' (\code{phr_at_call()}), converts its results to phr's columns
+#' (\code{phr_at_to_phr()}) and adds the counts, \code{n_eff} and
+#' \code{deff} (\code{phr_at_add_counts()}). Never stops: if the conversion
+#' fails, it returns one row with \code{NA} estimates and the reason in
+#' \code{note}; if only the counts fail, the estimates are kept and the
+#' reason is added to \code{note}.
 #'
 #' @param design A \code{srvyr} survey design (weighted or unweighted).
 #' @param calculation Calculation name, any accepted spelling: prop, mean,
@@ -146,7 +149,7 @@ phr_at_calc <- function(design,
     sm_separator = sm_separator, level = level
   )
 
-  tryCatch(
+  out <- tryCatch(
     phr_at_to_phr(at_out, indicator_name = indicator_name,
                   indicator_unit = indicator_unit, multiplier = multiplier),
     error = function(e) {
@@ -155,6 +158,16 @@ phr_at_calc <- function(design,
         note = paste0("could not convert analysistools results: ",
                       phr_at_plain_text(conditionMessage(e)))
       )
+    }
+  )
+
+  tryCatch(
+    phr_at_add_counts(out, at_out),
+    error = function(e) {
+      msg <- paste0("counts / n_eff / deff could not be computed: ",
+                    phr_at_plain_text(conditionMessage(e)))
+      out$note <- ifelse(is.na(out$note), msg, paste(out$note, msg, sep = "; "))
+      out
     }
   )
 }
@@ -189,8 +202,9 @@ phr_at_calc <- function(design,
 #'       (empty when there were none).}
 #'     \item{\code{inputs}}{What was asked: \code{calculation} (canonical
 #'       name), \code{var_name}, \code{denom_var}, \code{group_var} (as
-#'       passed to analysistools) and \code{design}. \code{phr_at_to_phr()}
-#'       reads them from here, so they are given only once.}
+#'       passed to analysistools), \code{sm_separator} and \code{design}.
+#'       \code{phr_at_to_phr()} and \code{phr_at_add_counts()} read them
+#'       from here, so they are given only once.}
 #'   }
 #' @noRd
 phr_at_call <- function(design,
@@ -214,6 +228,7 @@ phr_at_call <- function(design,
       var_name    = var_name,
       denom_var   = denom_var,
       group_var   = group_var,
+      sm_separator = sm_separator,
       design      = design
     )
   )
@@ -411,8 +426,8 @@ phr_at_to_phr <- function(at_out,
     n_weighted           = n_w,
     denom_unweighted     = n_total,
     denom_weighted       = n_w_tot,
-    n_eff                = NA_real_,   # 2.4
-    deff                 = NA_real_,   # 2.4
+    n_eff                = NA_real_,   # added by phr_at_add_counts()
+    deff                 = NA_real_,   # added by phr_at_add_counts()
     note                 = note,
     option               = option,
     analysis_key         = as.character(res$analysis_key)
@@ -585,6 +600,186 @@ phr_at_has_lonely_psu <- function(design) {
     if (is.null(psu_per_stratum)) return(FALSE)
     any(psu_per_stratum[, 1] == 1, na.rm = TRUE)
   }, error = function(e) FALSE)
+}
+
+# 2.4 Counts, n_eff and deff --------------------------------------------------
+
+#' Add ratio counts, n_eff and deff to phr-shaped results
+#'
+#' Called by \code{phr_at_calc()} after \code{phr_at_to_phr()}. Works on the
+#' data inside the design (\code{at_out$inputs$design}), one group at a time.
+#' \itemize{
+#'   \item \strong{Ratio counts (D4b):} \code{n_unweighted} and
+#'     \code{denom_unweighted} become the sums of the numerator and the
+#'     denominator, \code{n_weighted} and \code{denom_weighted} their
+#'     weighted sums, on the rows analysistools used (both non-missing,
+#'     denominator not 0). Other calculations keep analysistools' counts
+#'     (D6).
+#'   \item \strong{n_eff (D10):} Kish, \eqn{(\sum w)^2 / \sum w^2}, on the
+#'     rows of the group with a value for the indicator (phr used all rows
+#'     of the group, including missing ones).
+#'   \item \strong{deff (D10):} from \code{survey::svymean(deff = "replace")},
+#'     one call per group: of the variable (prop, mean), of each option's 0/1
+#'     indicator (cat, select-multiple), of the numerator (ratio, as phr does:
+#'     \code{svyratio} has no deff). \code{NA} for median, as in phr, and when
+#'     the variance is 0 (e.g. an option nobody chose).
+#' }
+#'
+#' @param out Result of \code{phr_at_to_phr()}.
+#' @param at_out The list returned by \code{phr_at_call()}.
+#' @return \code{out} with the counts, \code{n_eff} and \code{deff} filled in.
+#' @noRd
+phr_at_add_counts <- function(out, at_out) {
+  inputs <- at_out$inputs
+  design <- inputs$design
+  calc   <- inputs$calculation
+  if (!isTRUE(at_out$ok) || is.null(design) || is.null(design$variables) || nrow(out) == 0) {
+    return(out)
+  }
+
+  vars <- design$variables
+  w <- tryCatch(as.numeric(stats::weights(design)), error = function(e) rep(1, nrow(vars)))
+  if (length(w) != nrow(vars)) w <- rep(1, nrow(vars))
+  w[!is.finite(w)] <- 0
+  grp <- phr_at_group_labels(vars, inputs$group_var)
+
+  # Lonely PSU: "adjust" during the deff calls only (C2)
+  old_opt <- options(survey.lonely.psu = "adjust")
+  on.exit(options(old_opt), add = TRUE)
+
+  for (g in unique(out$group_name)) {
+    rows <- which(out$group_name == g)
+    in_g <- !is.na(grp) & grp == g
+    row_data <- lapply(rows, function(i) phr_at_row_data(calc, vars, inputs, out$option[i]))
+
+    for (k in seq_along(rows)) {
+      d <- row_data[[k]]
+      if (is.null(d)) next
+      i <- rows[k]
+      used <- in_g & d$used
+      out$n_eff[i] <- phr_at_kish(w[used])
+      if (identical(calc, "ratio")) {
+        out$n_unweighted[i]     <- sum(d$num[used])
+        out$denom_unweighted[i] <- sum(d$den[used])
+        out$n_weighted[i]       <- sum(w[used] * d$num[used])
+        out$denom_weighted[i]   <- sum(w[used] * d$den[used])
+      }
+    }
+
+    if (!identical(calc, "median")) {
+      out$deff[rows] <- phr_at_deff(design, in_g, lapply(row_data, function(d) d$x))
+    }
+  }
+  out
+}
+
+#' Data behind one result row
+#'
+#' Returns, for every row of the design's data: \code{x}, the variable the
+#' deff is computed on (\code{NA} where the row isn't used); \code{used},
+#' whether the row counts for this indicator; and for ratios \code{num} and
+#' \code{den}. \code{NULL} when the column(s) can't be found.
+#'
+#' @param option The result row's option (cat, select-multiple), else NA.
+#' @noRd
+phr_at_row_data <- function(calc, vars, inputs, option = NA_character_) {
+  as_num <- function(v) suppressWarnings(as.numeric(as.character(v)))
+  var <- inputs$var_name
+
+  if (identical(calc, "ratio")) {
+    if (!all(c(var, inputs$denom_var) %in% names(vars))) return(NULL)
+    num  <- as_num(vars[[var]])
+    den  <- as_num(vars[[inputs$denom_var]])
+    used <- !is.na(num) & !is.na(den) & den != 0    # as analysistools (D4)
+    x <- num
+    x[!used] <- NA
+    return(list(x = x, used = used, num = num, den = den))
+  }
+
+  if (identical(calc, "select_multiple_cat")) {
+    if (is.na(option)) return(NULL)
+    col <- paste0(var, inputs$sm_separator, option)
+    if (!col %in% names(vars)) return(NULL)
+    x <- as_num(vars[[col]])
+    return(list(x = x, used = !is.na(x)))
+  }
+
+  if (!var %in% names(vars)) return(NULL)
+
+  if (identical(calc, "cat")) {
+    if (is.na(option)) return(NULL)
+    v <- as.character(vars[[var]])
+    x <- ifelse(is.na(v), NA_real_, as.numeric(v == option))
+    return(list(x = x, used = !is.na(v)))
+  }
+
+  # prop, mean, median
+  x <- as_num(vars[[var]])
+  list(x = x, used = !is.na(x))
+}
+
+#' Group label of every row of the data, as in \code{group_name}
+#'
+#' \code{"Overall"} when there is no grouping; otherwise the group values,
+#' several joined with \code{" / "}; \code{NA} when a group value is missing.
+#'
+#' @param group_var Grouping as passed to analysistools (\code{NA} or
+#'   \code{"a,b"}).
+#' @noRd
+phr_at_group_labels <- function(vars, group_var) {
+  if (length(group_var) != 1 || is.na(group_var)) return(rep("Overall", nrow(vars)))
+  cols <- trimws(strsplit(group_var, ",", fixed = TRUE)[[1]])
+  if (!all(cols %in% names(vars))) return(rep(NA_character_, nrow(vars)))
+  vals  <- lapply(cols, function(cl) as.character(vars[[cl]]))
+  label <- do.call(paste, c(vals, sep = .phr_at_formats$group_display_sep))
+  label[Reduce(`|`, lapply(vals, is.na))] <- NA_character_
+  label
+}
+
+#' Kish effective sample size
+#'
+#' @param w Weights of the rows used.
+#' @return \eqn{(\sum w)^2 / \sum w^2}, or \code{NA} with no positive weights.
+#' @noRd
+phr_at_kish <- function(w) {
+  w <- w[is.finite(w) & w > 0]
+  if (length(w) == 0) return(NA_real_)
+  sum(w)^2 / sum(w^2)
+}
+
+#' Design effects for the rows of one group
+#'
+#' One \code{survey::svymean(deff = "replace")} call on the group (a domain
+#' of the full design), with one column per result row.
+#'
+#' @param design The survey design.
+#' @param in_group Logical, one per row of the data: is the row in the group.
+#' @param xs List, one element per result row: the \code{x} vector from
+#'   \code{phr_at_row_data()}, or \code{NULL}.
+#' @return Numeric vector, one deff per element of \code{xs} (\code{NA} when
+#'   it can't be computed).
+#' @noRd
+phr_at_deff <- function(design, in_group, xs) {
+  out <- rep(NA_real_, length(xs))
+  ok  <- which(!vapply(xs, is.null, logical(1)))
+  if (length(ok) == 0 || !any(in_group)) return(out)
+
+  tryCatch({
+    d  <- design
+    nm <- paste0(".phr_at_x", seq_along(ok))
+    for (k in seq_along(ok)) d$variables[[nm[k]]] <- xs[[ok[k]]]
+    .phr_at_keep <- in_group
+    d <- subset(d, .phr_at_keep)
+
+    f   <- stats::as.formula(paste("~", paste(nm, collapse = " + ")))
+    est <- suppressWarnings(survey::svymean(f, d, na.rm = TRUE, deff = "replace"))
+    dv  <- survey::deff(est)
+    if (is.matrix(dv)) dv <- diag(dv)
+    dv <- as.numeric(dv)
+    dv[!is.finite(dv)] <- NA_real_
+    out[ok] <- dv
+    out
+  }, error = function(e) out)
 }
 
 # Small helpers ---------------------------------------------------------------
