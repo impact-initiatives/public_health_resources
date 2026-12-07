@@ -1961,15 +1961,7 @@ DataAnalytics <- R6::R6Class(
     available_vars
     ) {
 
-      valid_calcs <- c(
-        "prop",
-        "mean",
-        "median",
-        "ratio",
-        "cat",
-        "categorical",
-        "select_multiple_cat"
-      )
+      valid_calcs <- phr_at_calc_names()   # same names as the runner (B5)
 
       # Helper: resolve a canonical name through variable_map and check availability
       resolve_var <- function(val) {
@@ -4104,6 +4096,11 @@ DataAnalytics <- R6::R6Class(
         }
       )
 
+      # --- Engine record (Step 3.5): a column, so it survives export and dplyr
+      if (nrow(out) > 0) {
+        out$engine <- engine
+      }
+
       phrutils::phr_message(
         origin,
         paste(private$..phr_txt("Completed"), nrow(analysis_plan), private$..phr_txt("indicators successfully."))
@@ -4116,8 +4113,8 @@ DataAnalytics <- R6::R6Class(
     # Calls phr_at_calc() once (A3). The disaggregation goes in as group_var,
     # so analysistools does the grouping itself (A4). As with the phr engine,
     # a disaggregated row returns only the group rows (no Overall row).
-    # A disaggregation column that is not in the data falls back to
-    # "Overall" (to be replaced by a log entry in Step 3.3, B2).
+    # A disaggregation column that is not in the data gives a warning and one
+    # NA row with the reason in note, instead of an Overall figure (3.3c, B2).
     #
     # @param design A srvyr survey design (weighted or unweighted).
     # @param plan_row Row number in the analysis plan.
@@ -4125,8 +4122,9 @@ DataAnalytics <- R6::R6Class(
     # @param var_name,denom_var Resolved column names (denom_var for ratios).
     # @param disaggregation Resolved grouping column, or NULL.
     # @param indicator_name,indicator_unit,multiplier From the plan row.
-    # @return A tibble in phr's result columns, starting with plan_row and
-    #   with calculation after disaggregation_value.
+    # @return A tibble in phr's result columns, starting with plan_row.
+    #   After disaggregation_value: calculation (the analysistools analysis
+    #   type, e.g. prop_select_one) and dap_calculation (the plan's name).
     ..phr_calc_plan_row_at = function(design,
                                       plan_row,
                                       calculation,
@@ -4136,24 +4134,59 @@ DataAnalytics <- R6::R6Class(
                                       indicator_name,
                                       indicator_unit,
                                       multiplier) {
-      in_data <- !is.null(disaggregation) && disaggregation %in% names(design$variables)
-      group_var <- if (in_data) disaggregation else NA_character_
+      has_disagg <- !is.null(disaggregation) && !is.na(disaggregation) && nzchar(disaggregation)
 
-      out <- phr_at_calc(
-        design = design,
-        calculation = calculation,
-        var_name = var_name,
-        denom_var = denom_var,
-        group_var = group_var,
-        indicator_name = indicator_name,
-        indicator_unit = indicator_unit,
-        multiplier = multiplier
-      )
+      out <- if (has_disagg && !disaggregation %in% names(design$variables)) {
+        private$..disagg_missing_row(
+          disaggregation, calculation, var_name, denom_var,
+          indicator_name, indicator_unit
+        )
+      } else {
+        phr_at_calc(
+          design = design,
+          calculation = calculation,
+          var_name = var_name,
+          denom_var = denom_var,
+          group_var = if (has_disagg) disaggregation else NA_character_,
+          indicator_name = indicator_name,
+          indicator_unit = indicator_unit,
+          multiplier = multiplier
+        )
+      }
 
       out$plan_row <- plan_row
-      out$calculation <- calculation
+      out$calculation <- phr_at_analysis_type(calculation)   # what analysistools ran (3.4)
+      out$dap_calculation <- calculation                     # name written in the plan
       out <- dplyr::relocate(out, "plan_row", .before = 1)
-      dplyr::relocate(out, "calculation", .after = "disaggregation_value")
+      dplyr::relocate(out, "calculation", "dap_calculation", .after = "disaggregation_value")
+    },
+
+    # The result for a plan row whose disaggregation column is not in the data
+    # (Step 3.3c, B2). Warns, and returns one NA row (no group) with the reason
+    # in note, so the row is visible in the results instead of being reported
+    # as an Overall figure.
+    #
+    # @param disaggregation The missing column name.
+    # @param calculation,var_name,denom_var From the plan row (resolved).
+    # @param indicator_name,indicator_unit From the plan row.
+    # @return A one-row tibble in phr_at_calc()'s columns.
+    ..disagg_missing_row = function(disaggregation,
+                                    calculation,
+                                    var_name,
+                                    denom_var,
+                                    indicator_name,
+                                    indicator_unit) {
+      note <- paste0("disaggregation column '", disaggregation,
+                     "' is not in the data; indicator not calculated")
+      phrutils::phr_warning("phr_calc_survey_from_plan", paste0(indicator_name, ": ", note))
+
+      variable <- if (identical(phr_at_normalise_calc(calculation), "ratio")) {
+        paste0(var_name, "/", denom_var)
+      } else {
+        var_name
+      }
+      phr_at_na_row(variable, indicator_name, indicator_unit,
+                    group_name = NA_character_, note = note)
     },
 
     # Resolve a field-name set (as returned by the pre_run_* hooks) into the

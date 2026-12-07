@@ -67,7 +67,7 @@ QuantDataAnalysisPlanLog <- R6::R6Class(
           indicator_unit = "character"
         ),
         allowed_values = list(
-          calculation = c("prop", "mean", "median", "ratio", "cat", "categorical", "select_multiple_cat")
+          calculation = phr_at_calc_names()   # same names as the runner (B5)
         )
       )
 
@@ -320,9 +320,7 @@ QuantDataAnalysisPlanLog <- R6::R6Class(
     ..post_validate = function() {
 
       df <- private$..log_df
-      valid_calculations <- c(
-        "prop", "mean", "median", "ratio", "cat", "categorical", "select_multiple_cat"
-      )
+      valid_calculations <- phr_at_calc_names()   # same names as the runner (B5)
 
       # indicator_name / indicator_unit: non-missing, valid character values
       result <- phrutils::phr_try_step({

@@ -368,8 +368,9 @@ res_at <- an$get("..analysis_results")
 step3_long <- res_at$survey_design |>
   dplyr::mutate(
     multiplier    = dap$multiplier[plan_row],
-    analysis_type = unname(calc_to_at[calculation]),
-    analysis_type = ifelse(calculation == "prop", "mean", analysis_type),  # B4: same values
+    # calculation is already the analysistools type (3.4); a 0/1 prop is
+    # compared with Step 1's mean run (B4: same values)
+    analysis_type = ifelse(dap_calculation == "prop", "mean", calculation),
     var           = variable,          # ratio: "num_children/hh_size", as in at_long
     group         = as.character(disaggregation_value),
     new_est       = point.estimate / multiplier,
@@ -424,6 +425,61 @@ b33$dap_df[, c("indicator_name", "var_name", "disaggregation")]
 b33$issues
 b33_empty <- priv$..build_dap_from_schema(sch33[0, ], variable_map = list(), available_vars = names(dv))
 c(nrow(b33_empty$dap_df), nrow(b33_empty$issues))   # 0 0
+
+# 5.10 Step 3.3c check: the runner, missing disaggregation column
+# A DAP passed straight to the runner skips the builder, so the runner checks
+# it itself. Three rows: a normal disaggregated prop, then a prop and a ratio
+# whose disaggregation column doesn't exist.
+# Look for:
+#   - two warnings, one per bad row: "...: disaggregation column
+#     'admin9_missing' is not in the data; indicator not calculated";
+#   - r310: 5 province rows for row 1; one row each for rows 2 and 3, with
+#     group_name NA (not "Overall"), point.estimate NA and that note;
+#   - row 3's variable is "num_children/hh_size";
+#   - row 1 identical to row 7 of the analysistools run in 5.8.
+# After devtools::load_all(), re-create `an` (section 4) first.
+dap310 <- dap[c(7, 7, 10), ]
+dap310$disaggregation <- c("admin1_enq", "admin9_missing", "admin9_missing")
+r310 <- priv$..phr_calc_survey_from_plan(design_at, dap310, engine = "analysistools")
+print(r310[, c("plan_row", "variable", "group_name", "point.estimate", "note")], width = Inf)
+isTRUE(all.equal(
+  r310$point.estimate[r310$plan_row == 1],
+  res_at$survey_design$point.estimate[res_at$survey_design$plan_row == 7]
+))                                                   # TRUE
+
+# 5.11 Step 3.4 check: the plan validator accepts the runner's calculation names
+# Look for:
+#   - log34_ok: get("..validated") TRUE, no warning (every alias the runner accepts);
+#   - log34_bad: get("..validated") FALSE, a warning listing row 2, and the issues
+#     include both "disallowed_values" and "invalid_calculation".
+plan34 <- dap[rep(1, 11), ]
+plan34$calculation <- phr_at_calc_names()
+log34_ok <- QuantDataAnalysisPlanLog$new(plan34)
+log34_ok$validate()
+log34_ok$get("..validated")                          # TRUE
+
+plan34_bad <- dap[c(1, 1), ]
+plan34_bad$calculation <- c("prop", "percentage")
+log34_bad <- QuantDataAnalysisPlanLog$new(plan34_bad)
+issues34 <- log34_bad$validate()
+log34_bad$get("..validated")                         # FALSE
+names(issues34)
+
+# The results' calculation column now holds the analysistools type, and
+# dap_calculation the plan's name. Look for: prop -> prop_select_one,
+# mean -> mean, median -> median, ratio -> ratio, cat -> prop_select_one,
+# select_multiple_cat -> prop_select_multiple. Re-run 5.8 first (it uses
+# the new columns); its counts should be the same as before.
+dplyr::distinct(res_at$survey_design, dap_calculation, calculation)
+
+# 5.12 Step 3.5 check: which engine produced the results
+# Look for: "phr" on all rows of res (both tables), "analysistools" on all
+# rows of res_at (both tables); no NA. Needs a fresh run of sections 4-5.8
+# after devtools::load_all(), so that res and res_at have the new column.
+table(res$survey_design$engine,    useNA = "ifany")
+table(res$base$engine,             useNA = "ifany")
+table(res_at$survey_design$engine, useNA = "ifany")
+table(res_at$base$engine,          useNA = "ifany")
 
 # 6. Export to Excel ---------------------------------------------------------
 dir.create("outputs", showWarnings = FALSE)

@@ -90,6 +90,17 @@ phr_at_normalise_calc <- function(calculation) {
   unname(lookup[tolower(trimws(as.character(calculation)))])
 }
 
+#' Every accepted calculation name
+#'
+#' All spellings in \code{.phr_at_calc_aliases}, so the analysis plan
+#' validator accepts exactly what the runner accepts (B5).
+#'
+#' @return Character vector of calculation names (lower case).
+#' @noRd
+phr_at_calc_names <- function() {
+  unlist(.phr_at_calc_aliases, use.names = FALSE)
+}
+
 #' analysistools analysis type for a calculation
 #'
 #' @param calculation Character vector of calculation names (any accepted
