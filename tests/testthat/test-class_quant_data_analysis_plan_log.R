@@ -13,9 +13,9 @@ test_that("QuantDataAnalysisPlanLog initializes with required columns", {
 
   log <- QuantDataAnalysisPlanLog$new()
 
-  expect_true(is.data.frame(log$get("log_df")))
+  expect_true(is.data.frame(log$get("..log_df")))
   expect_setequal(
-    names(log$get("log_df")),
+    names(log$get("..log_df")),
     c(
       "indicator_name", "calculation", "var_name", "denom_var",
       "disaggregation", "multiplier", "indicator_unit"
@@ -33,13 +33,13 @@ test_that("QuantDataAnalysisPlanLog fills missing required columns when provided
   expect_s3_class(log, "QuantDataAnalysisPlanLog")
 
   # Required columns should all exist
-  expect_true(all(log$get(field = "..required_columns") %in% names(log$get("log_df"))))
+  expect_true(all(log$get(field = "..required_columns") %in% names(log$get("..log_df"))))
 
   # Columns not supplied should be filled with NA
   missing_cols <- setdiff(log$get(field = "..required_columns"), names(df))
 
   for (col in missing_cols) {
-    expect_true(all(is.na(log$get("log_df")[[col]])))
+    expect_true(all(is.na(log$get("..log_df")[[col]])))
   }
 })
 
@@ -47,12 +47,14 @@ test_that("QuantDataAnalysisPlanLog attaches schema correctly", {
 
   log <- QuantDataAnalysisPlanLog$new()
 
-  expect_true("types" %in% names(log$get("schema")))
-  expect_equal(log$get("schema")$types$indicator_name, "character")
-  expect_equal(log$get("schema")$types$calculation, "character")
-  expect_equal(log$get("schema")$types$multiplier, "numeric")
-  expect_equal(log$get("schema")$allowed_values$calculation,
-               c("prop", "mean", "median", "ratio", "cat", "categorical", "select_multiple_cat"))
+  expect_true("types" %in% names(log$get("..schema")))
+  expect_equal(log$get("..schema")$types$indicator_name, "character")
+  expect_equal(log$get("..schema")$types$calculation, "character")
+  expect_equal(log$get("..schema")$types$multiplier, "numeric")
+  # Same names as the runner (analysistools Step 3.4)
+  expect_equal(log$get("..schema")$allowed_values$calculation, phr_at_calc_names())
+  expect_true(all(c("proportion", "average", "category", "rate") %in%
+                    log$get("..schema")$allowed_values$calculation))
 })
 
 test_that("QuantDataAnalysisPlanLog initializes from CSV template structure", {
@@ -71,8 +73,8 @@ test_that("QuantDataAnalysisPlanLog initializes from CSV template structure", {
   log <- QuantDataAnalysisPlanLog$new(log_df = df)
   
   expect_s3_class(log, "QuantDataAnalysisPlanLog")
-  expect_equal(nrow(log$get("log_df")), 0)
-  expect_equal(ncol(log$get("log_df")), 7)
+  expect_equal(nrow(log$get("..log_df")), 0)
+  expect_equal(ncol(log$get("..log_df")), 7)
 })
 
 
@@ -95,7 +97,7 @@ test_that("QuantDataAnalysisPlanLog validate passes on correct data", {
   log <- QuantDataAnalysisPlanLog$new(df)
 
   expect_silent(log$validate())
-  expect_true(log$validated)
+  expect_true(log$get("..validated"))
 })
 
 test_that("QuantDataAnalysisPlanLog validate warns on empty required fields", {
@@ -112,9 +114,9 @@ test_that("QuantDataAnalysisPlanLog validate warns on empty required fields", {
 
   log <- QuantDataAnalysisPlanLog$new(df)
 
-  expect_warning(log$validate(), regexp = "missing/empty")
-  expect_false(log$validated)
-  expect_true("missing_or_empty" %in% names(log$issues))
+  expect_warning(log$validate(), regexp = "missing/invalid indicator_name")
+  expect_false(log$get("..validated"))
+  expect_true("invalid_indicator_name" %in% names(log$get("..issues")))
 })
 
 test_that("QuantDataAnalysisPlanLog validate rejects invalid calculation types", {
@@ -133,7 +135,7 @@ test_that("QuantDataAnalysisPlanLog validate rejects invalid calculation types",
 
   issues <- log$validate()
   expect_true("disallowed_values" %in% names(issues))
-  expect_false(log$validated)
+  expect_false(log$get("..validated"))
 })
 
 test_that("QuantDataAnalysisPlanLog validate warns on non-positive multipliers", {
@@ -151,8 +153,8 @@ test_that("QuantDataAnalysisPlanLog validate warns on non-positive multipliers",
   log <- QuantDataAnalysisPlanLog$new(df)
 
   expect_warning(log$validate(), regexp = "non-positive multipliers")
-  expect_false(log$validated)
-  expect_true("invalid_multiplier" %in% names(log$issues))
+  expect_false(log$get("..validated"))
+  expect_true("invalid_multiplier" %in% names(log$get("..issues")))
 })
 
 test_that("QuantDataAnalysisPlanLog validate handles multiple indicators", {
@@ -170,7 +172,7 @@ test_that("QuantDataAnalysisPlanLog validate handles multiple indicators", {
   log <- QuantDataAnalysisPlanLog$new(df)
 
   expect_silent(log$validate())
-  expect_true(log$validated)
+  expect_true(log$get("..validated"))
 })
 
 
@@ -192,10 +194,10 @@ test_that("QuantDataAnalysisPlanLog add_indicator adds entry correctly", {
     indicator_unit = "%"
   )
 
-  expect_equal(nrow(log$get("log_df")), 1)
-  expect_equal(log$get("log_df")$indicator_name[1], "Test Indicator")
-  expect_equal(log$get("log_df")$calculation[1], "prop")
-  expect_equal(log$get("log_df")$multiplier[1], 100)
+  expect_equal(nrow(log$get("..log_df")), 1)
+  expect_equal(log$get("..log_df")$indicator_name[1], "Test Indicator")
+  expect_equal(log$get("..log_df")$calculation[1], "prop")
+  expect_equal(log$get("..log_df")$multiplier[1], 100)
 })
 
 test_that("QuantDataAnalysisPlanLog add_indicator handles multiple entries", {
@@ -214,8 +216,8 @@ test_that("QuantDataAnalysisPlanLog add_indicator handles multiple entries", {
     var_name = "var2"
   )
 
-  expect_equal(nrow(log$get("log_df")), 2)
-  expect_equal(log$get("log_df")$indicator_name, c("Indicator 1", "Indicator 2"))
+  expect_equal(nrow(log$get("..log_df")), 2)
+  expect_equal(log$get("..log_df")$indicator_name, c("Indicator 1", "Indicator 2"))
 })
 
 test_that("QuantDataAnalysisPlanLog add_indicator uses defaults correctly", {
@@ -228,10 +230,10 @@ test_that("QuantDataAnalysisPlanLog add_indicator uses defaults correctly", {
     var_name = "var1"
   )
 
-  expect_equal(log$get("log_df")$multiplier[1], 100)
-  expect_equal(log$get("log_df")$indicator_unit[1], "%")
-  expect_true(is.na(log$get("log_df")$denom_var[1]))
-  expect_true(is.na(log$get("log_df")$disaggregation[1]))
+  expect_equal(log$get("..log_df")$multiplier[1], 100)
+  expect_equal(log$get("..log_df")$indicator_unit[1], "%")
+  expect_true(is.na(log$get("..log_df")$denom_var[1]))
+  expect_true(is.na(log$get("..log_df")$disaggregation[1]))
 })
 
 
@@ -278,11 +280,11 @@ test_that("QuantDataAnalysisPlanLog clear() removes all entries", {
   )
   
   log <- QuantDataAnalysisPlanLog$new(df)
-  expect_equal(nrow(log$get("log_df")), 2)
+  expect_equal(nrow(log$get("..log_df")), 2)
   
   log$clear()
-  expect_equal(nrow(log$get("log_df")), 0)
-  expect_equal(ncol(log$get("log_df")), 7)  # Columns preserved
+  expect_equal(nrow(log$get("..log_df")), 0)
+  expect_equal(ncol(log$get("..log_df")), 7)  # Columns preserved
 })
 
 test_that("QuantDataAnalysisPlanLog summary() returns correct info", {
