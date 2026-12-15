@@ -64,8 +64,8 @@ The \code{type} selects an entry of the private
 \code{template}, the \code{package} whose \code{inst/resources} folder
 holds it, and the output \code{format} (e.g. \code{"docx"},
 \code{"pptx"}, \code{"html"}). Documents are rendered with Quarto
-\code{execute_params}; data frame params are saved to temporary
-\code{.rds} files and passed as file paths. PowerPoint documents have
+\code{execute_params}; data frame params are passed inline.
+PowerPoint documents have
 double-brace placeholders substituted before rendering.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}

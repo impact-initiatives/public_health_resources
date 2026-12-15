@@ -43,8 +43,8 @@ Document <- R6::R6Class(
     #' \code{template}, the \code{package} whose \code{inst/resources} folder
     #' holds it, and the output \code{format} (e.g. \code{"docx"},
     #' \code{"pptx"}, \code{"html"}). Documents are rendered with Quarto
-    #' \code{execute_params}; data frame params are saved to temporary
-    #' \code{.rds} files and passed as file paths. PowerPoint documents have
+    #' \code{execute_params}; data frame params are passed inline.
+    #' PowerPoint documents have
     #' double-brace placeholders substituted before rendering.
     #'
     #' @param type Character. Name of a document type in the registry. If
@@ -194,9 +194,8 @@ Document <- R6::R6Class(
 
     # @description Render a Quarto template to `output_format`. PowerPoint
     # templates have double-brace placeholders substituted; every other format
-    # is rendered with Quarto execute_params. Data frame params are written to
-    # temporary .rds files and passed as file paths (Quarto params only carry
-    # plain YAML values).
+    # is rendered with Quarto execute_params. Data frame params are passed
+    # inline and arrive in the template as column-wise lists.
     # @keywords internal
     ..render = function(template_file, output_file, params, output_format, content = "") {
       if (identical(output_format, "pptx")) {
@@ -217,17 +216,6 @@ Document <- R6::R6Class(
       )
       all_params <- all_params[names(all_params) %in% declared_params]
       all_params <- Filter(Negate(is.null), all_params)
-
-      rds_dir <- tempfile("quarto_params_")
-      dir.create(rds_dir)
-      on.exit(unlink(rds_dir, recursive = TRUE), add = TRUE)
-      for (nm in names(all_params)) {
-        if (is.data.frame(all_params[[nm]])) {
-          rds_file <- file.path(rds_dir, paste0(nm, ".rds"))
-          saveRDS(all_params[[nm]], rds_file)
-          all_params[[nm]] <- rds_file
-        }
-      }
 
       quarto::quarto_render(
         input = template_file,
