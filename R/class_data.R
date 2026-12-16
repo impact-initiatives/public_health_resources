@@ -3450,11 +3450,12 @@ Data <- R6::R6Class(
 
       if ("is_other" %in% names(schema)) {
 
-        schema_other_rows <- schema[
-          !is.na(schema$is_other) & schema$is_other,
-          ,
-          drop = FALSE
-        ]
+        # Excel-sourced schemas often store TRUE/FALSE as text, so coerce
+        # defensively before logical indexing.
+        is_other_flag <- toupper(trimws(as.character(schema$is_other))) %in%
+          c("TRUE", "T", "YES", "Y", "1")
+
+        schema_other_rows <- schema[is_other_flag, , drop = FALSE]
 
         if (nrow(schema_other_rows) > 0) {
 
