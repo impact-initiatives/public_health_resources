@@ -128,7 +128,7 @@ Get Additional Accessible Fields
   Draw a sample from a sampling frame.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{SamplingFrame$draw_sample(strata_table = NULL, seed = 43)}
+    \preformatted{SamplingFrame$draw_sample(strata_table = NULL, seed = 43, n_reserve = NULL)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -136,6 +136,9 @@ Get Additional Accessible Fields
     \describe{
       \item{\code{strata_table}}{Optional strata table. Defaults to \code{sample_table}.}
       \item{\code{seed}}{Integer random seed.}
+      \item{\code{n_reserve}}{Optional number of reserve clusters to draw in addition
+to the main clusters. \code{NULL} (default) uses the standard rule
+(3, 4 or 5 depending on the number of main clusters); \code{0} draws none.}
     }
     \if{html}{\out{</div>}}
   }

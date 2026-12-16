@@ -18,7 +18,7 @@ test_that("ObservationData generates QualDataAnalytics through the registry", {
   expect_s3_class(obs, "Data")
 
   qa <- suppressWarnings(suppressMessages(
-    obs$generate_data_analytics(stage = "standardized", framework = ANAFramework$new())
+    obs$generate_data_analytics(stage = "standardized", framework = Framework$new())
   ))
   expect_s3_class(qa, "QualDataAnalytics")
 

@@ -4,17 +4,25 @@
 \alias{restore_framework}
 \title{Restore a Framework object from exported data}
 \usage{
-restore_framework(framework_data)
+restore_framework(framework_data, framework_constructors = list())
 }
 \arguments{
 \item{framework_data}{Named list containing framework data.
 Must contain a \code{class} element.}
+
+\item{framework_constructors}{Named list of zero-argument functions that
+create framework objects, keyed by class name, e.g.
+\code{list(ANAFramework = function() ANAFramework$new())}.  When the
+exported class has no constructor here, a generic \code{Framework} is
+created and a warning is issued.}
 }
 \value{
-A \code{Framework} or \code{ANAFramework} object with fields
+A \code{Framework} (or subclass) object with fields
   restored from \code{framework_data}.
 }
 \description{
-Reconstructs a \code{\link{Framework}} or \code{\link{ANAFramework}} object
-from a plain list produced by \code{Protocol$export_protocol()$framework}.
+Reconstructs a \code{\link{Framework}} (or subclass) object from a plain
+list produced by \code{Protocol$export_protocol()$framework}.  Subclasses
+defined outside this package (for example the ANA framework in
+\pkg{iphraApp}) are recreated through \code{framework_constructors}.
 }

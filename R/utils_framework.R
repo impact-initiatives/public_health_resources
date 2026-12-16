@@ -20,15 +20,22 @@ create_framework <- function() {
 
 #' Restore a Framework object from exported data
 #'
-#' Reconstructs a \code{\link{Framework}} or \code{\link{ANAFramework}} object
-#' from a plain list produced by \code{Protocol$export_protocol()$framework}.
+#' Reconstructs a \code{\link{Framework}} (or subclass) object from a plain
+#' list produced by \code{Protocol$export_protocol()$framework}.  Subclasses
+#' defined outside this package (for example the ANA framework in
+#' \pkg{iphraApp}) are recreated through \code{framework_constructors}.
 #'
 #' @param framework_data Named list containing framework data.
 #'   Must contain a \code{class} element.
-#' @return A \code{Framework} or \code{ANAFramework} object with fields
+#' @param framework_constructors Named list of zero-argument functions that
+#'   create framework objects, keyed by class name, e.g.
+#'   \code{list(ANAFramework = function() ANAFramework$new())}.  When the
+#'   exported class has no constructor here, a generic \code{Framework} is
+#'   created and a warning is issued.
+#' @return A \code{Framework} (or subclass) object with fields
 #'   restored from \code{framework_data}.
 #' @export
-restore_framework <- function(framework_data) {
+restore_framework <- function(framework_data, framework_constructors = list()) {
 
   origin <- "restore_framework"
 
@@ -41,9 +48,20 @@ restore_framework <- function(framework_data) {
 
     cls <- framework_data$class %||% "Framework"
 
-    fw <- if (identical(cls, "ANAFramework")) {
-      ANAFramework$new()
+    ctor <- framework_constructors[[cls]]
+    fw <- if (is.function(ctor)) {
+      ctor()
     } else {
+      if (!identical(cls, "Framework")) {
+        phrutils::phr_warning(
+          message = paste0(
+            "No constructor supplied for framework class '", cls,
+            "'; restoring as a generic Framework."
+          ),
+          origin = origin,
+          hint = "Pass framework_constructors = list(<class> = function() <class>$new())."
+        )
+      }
       Framework$new()
     }
 

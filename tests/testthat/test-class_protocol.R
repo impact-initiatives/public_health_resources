@@ -16,26 +16,6 @@ make_valid_protocol_objective_schema <- function(
   )
 }
 
-ana_protocol_resources_available <- function() {
-  objectives_path <- system.file(
-    "resources",
-    "reference_objectives.xlsx",
-    package = "phr"
-  )
-  indicators_path <- system.file(
-    "resources",
-    "reference_indicator_bank.xlsx",
-    package = "phr"
-  )
-  objectives_available <-
-    (nzchar(objectives_path) && file.exists(objectives_path)) ||
-    file.exists(file.path("inst", "resources", "reference_objectives.xlsx"))
-  indicators_available <-
-    (nzchar(indicators_path) && file.exists(indicators_path)) ||
-    file.exists(file.path("inst", "resources", "reference_indicator_bank.xlsx"))
-  objectives_available && indicators_available
-}
-
 # ── Inheritance ────────────────────────────────────────────────────────────────
 
 test_that("Protocol inherits Document and Asset", {
@@ -90,28 +70,17 @@ test_that("Protocol stores assessment_title, country_name, month_year from const
   }))
 })
 
-test_that("framework_type = 'none' creates a Framework (not ANAFramework)", {
-  p <- suppressMessages(Protocol$new(framework_type = "none"))
+test_that("default framework is a generic Framework", {
+  p <- suppressMessages(Protocol$new())
   suppressWarnings(suppressMessages({
     expect_true(inherits(p$framework, "Framework"))
-    expect_false(inherits(p$framework, "ANAFramework"))
+    expect_identical(class(p$framework)[1], "Framework")
   }))
 })
 
-test_that("framework_type = 'ana' creates ANAFramework when resources available", {
-  skip_if_not(
-    ana_protocol_resources_available(),
-    "ANA framework resources not available"
-  )
-  p <- suppressMessages(Protocol$new(framework_type = "ana"))
+test_that("invalid framework argument errors", {
   suppressWarnings(suppressMessages(
-    expect_true(inherits(p$framework, "ANAFramework"))
-  ))
-})
-
-test_that("framework_type invalid value errors", {
-  suppressWarnings(suppressMessages(
-    expect_error(suppressMessages(Protocol$new(framework_type = "invalid")))
+    expect_error(suppressMessages(Protocol$new(framework = "invalid")))
   ))
 })
 

@@ -1462,15 +1462,7 @@ DataAnalytics <- R6::R6Class(
         {
 
           df_schema <- tryCatch(
-            readxl::read_xlsx(
-              do.call(
-                system.file,
-                c(
-                  as.list(filename),
-                  package = "phr"
-                )
-              )
-            ),
+            readxl::read_xlsx(phr_resource_path(filename)),
             error = function(e) {
 
               phrutils::phr_warning(

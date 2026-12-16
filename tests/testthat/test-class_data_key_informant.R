@@ -29,7 +29,7 @@ test_that("KeyInformantData initializes and maps schema variables", {
 test_that("KeyInformantData generates QualDataAnalytics via the registry", {
   ki <- build_ki()
   qa <- suppressWarnings(suppressMessages(
-    ki$generate_data_analytics(stage = "standardized", framework = ANAFramework$new())
+    ki$generate_data_analytics(stage = "standardized", framework = Framework$new())
   ))
   expect_s3_class(qa, "QualDataAnalytics")
   qdap <- qa$get(field = "..qual_dap")$get(field = "..log_df")

@@ -73,7 +73,7 @@ protocol <- SurveyProtocol$new(
   assessment_title = "Example Survey",
   country_name = "Example Country",
   month_year = "January 2027",
-  framework_type = "ana"
+  framework = my_framework  # any Framework subclass, e.g. iphraApp::ANAFramework$new()
 )
 
 protocol$set_sampling_frame(frame_df)
@@ -427,7 +427,8 @@ currently available in the held \code{SamplingFrame}, when present.}
   country_name = NULL,
   month_year = NULL,
   framework_type = "none",
-  sampling_frame = NULL
+  sampling_frame = NULL,
+  framework = NULL
 )}
     \if{html}{\out{</div>}}
   }
@@ -437,11 +438,14 @@ currently available in the held \code{SamplingFrame}, when present.}
       \item{\code{assessment_title}}{Character. Title of the assessment}
       \item{\code{country_name}}{Character. Country where assessment takes place}
       \item{\code{month_year}}{Character. Month and year of data collection (e.g., "January 2024")}
-      \item{\code{framework_type}}{Character. Type of framework to initialise.  One of
-\code{"none"} or \code{"ana"}.  Defaults to \code{"none"}.}
+      \item{\code{framework_type}}{Character. Kept for backward compatibility; only
+\code{"none"} (default) is accepted.}
       \item{\code{sampling_frame}}{Optional data frame to initialise the
 \code{\link{SamplingFrame}} with.  When \code{NULL} (default), an empty
 \code{SamplingFrame} is created.}
+      \item{\code{framework}}{Optional \code{\link{Framework}} object (or subclass)
+to associate with the protocol.  Defaults to \code{NULL} (generic
+\code{Framework}).  Concrete frameworks live in the calling app package.}
     }
     \if{html}{\out{</div>}}
   }

@@ -31,11 +31,14 @@
 #' @param assessment_title Character. Title of the assessment
 #' @param country_name Character. Country where assessment takes place
 #' @param month_year Character. Month and year of data collection
-#' @param framework_type Character. Type of framework to initialise.  One of
-#'   \code{"none"} (default) or \code{"ana"}.
+#' @param framework_type Character. Kept for backward compatibility; only
+#'   \code{"none"} (default) is accepted.
 #' @param sampling_frame Optional data frame to initialise the
 #'   \code{\link{SamplingFrame}} with.  When \code{NULL} (default), an empty
 #'   \code{SamplingFrame} is created.
+#' @param framework Optional \code{\link{Framework}} object (or subclass) to
+#'   associate with the protocol.  Defaults to \code{NULL} (generic
+#'   \code{Framework}).
 #' @return A new SurveyProtocol object
 #' @export
 create_survey_protocol <- function(
@@ -43,14 +46,16 @@ create_survey_protocol <- function(
   country_name = NULL,
   month_year = NULL,
   framework_type = "none",
-  sampling_frame = NULL
+  sampling_frame = NULL,
+  framework = NULL
 ) {
   SurveyProtocol$new(
     assessment_title = assessment_title,
     country_name = country_name,
     month_year = month_year,
     framework_type = framework_type,
-    sampling_frame = sampling_frame
+    sampling_frame = sampling_frame,
+    framework = framework
   )
 }
 
@@ -188,9 +193,11 @@ load_protocol <- function(file) {
 #' @param protocol_data List. Legacy exported protocol data (a list with a
 #'   \code{metadata} element, as previously produced by the old
 #'   \code{export_protocol()} method).
+#' @param framework_constructors Named list of constructors for framework
+#'   subclasses defined outside phr; see \code{\link{restore_framework}}.
 #' @return A new Protocol or SurveyProtocol object with restored data
 #' @export
-restore_protocol <- function(protocol_data) {
+restore_protocol <- function(protocol_data, framework_constructors = list()) {
   origin <- "restore_protocol"
 
   phrutils::phr_try(
@@ -273,7 +280,7 @@ restore_protocol <- function(protocol_data) {
       protocol$conditional_metadata <- protocol_data$conditional_metadata %||%
         list()
       if (!is.null(protocol_data$framework)) {
-        protocol$framework <- restore_framework(protocol_data$framework)
+        protocol$framework <- restore_framework(protocol_data$framework, framework_constructors)
       }
       protocol$tools <- protocol_data$tools
       # Support restoring both new field names and the old names from saved data

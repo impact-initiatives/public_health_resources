@@ -1,16 +1,14 @@
 #' Objective Schema Utility Functions
 #'
 #' @description
-#' Functions for loading and validating the objective schema used in Protocol
-#' planning.  The default objectives schema is loaded from the bundled
-#' \code{reference_objectives.xlsx} resource file, and the indicator bank is
-#' loaded from \code{reference_indicator_bank.xlsx}.  Together these files list
-#' standard humanitarian objectives and their associated indicators across
-#' sectors (General, Health, FSL, WASH, Nutrition, Shelter).
+#' Functions for validating and filtering the objective schema used in
+#' Protocol planning.  The package itself ships no reference objectives or
+#' indicator bank: concrete frameworks (for example the ANA framework in
+#' \pkg{iphraApp}) own their reference files and load them into a
+#' \code{\link{Framework}} object.
 #'
 #' @name objective_schema_utils
 NULL
-
 
 # Required columns that every objective schema data frame must contain.
 .objective_schema_required_cols <- c(
@@ -53,106 +51,6 @@ NULL
   "citation_threshold"
 )
 
-
-#' Load the default objective schema from the bundled reference file
-#'
-#' Reads the \code{reference_objectives.xlsx} resource file that ships with the
-#' package and returns its contents as a data frame.  Each row represents a
-#' standard humanitarian objective.
-#'
-#' @return A data frame with objective schema columns:
-#'   \code{objective_code}, \code{sector}, \code{pillar}, \code{sub_pillar},
-#'   \code{short_objective}, \code{text_objective},
-#'   \code{objective_research_question}, \code{objective_threshold_name},
-#'   \code{objective_threshold_description}.
-#'   Returns an empty data frame if the file cannot be found or read.
-#' @export
-load_objective_schema <- function() {
-  file <- system.file("resources", "reference_objectives.xlsx", package = "phr")
-
-  if (!file.exists(file) || file == "") {
-    phrutils::phr_warning(
-      origin = "load_objective_schema",
-      message = phr_txt(
-        "Could not locate reference_objectives.xlsx; returning empty objective schema."
-      ),
-      hint = phr_txt(
-        "Ensure the 'inst/resources/reference_objectives.xlsx' file is present in the package installation."
-      )
-    )
-    return(data.frame())
-  }
-
-  schema <- phrutils::phr_try(
-    readxl::read_xlsx(file),
-    on_error = "warn",
-    origin = "load_objective_schema",
-    hint = "Check that reference_objectives.xlsx is a valid Excel file."
-  )
-
-  if (is.null(schema) || nrow(schema) == 0) {
-    return(data.frame())
-  }
-
-  # Coerce to plain data frame
-  schema <- as.data.frame(schema, stringsAsFactors = FALSE)
-
-  schema
-}
-
-
-#' Load the indicator bank from the bundled reference file
-#'
-#' Reads the \code{reference_indicator_bank.xlsx} resource file that ships with
-#' the package and returns its contents as a data frame.  Each row represents
-#' a standard indicator associated with a humanitarian objective.
-#'
-#' @return A data frame with indicator bank columns:
-#'   \code{objective_code}, \code{data_source}, \code{indicator_code},
-#'   \code{tool}, \code{indicator_name}, \code{indicator_definition},
-#'   \code{indicator_numerator}, \code{indicator_denominator},
-#'   \code{research_question}, \code{citation}, \code{threshold_name},
-#'   \code{threshold_value}, \code{citation_threshold}.
-#'   Returns an empty data frame if the file cannot be found or read.
-#' @export
-load_indicator_bank <- function() {
-  file <- system.file(
-    "resources",
-    "reference_indicator_bank.xlsx",
-    package = "phr"
-  )
-
-  if (!file.exists(file) || file == "") {
-    phrutils::phr_warning(
-      origin = "load_indicator_bank",
-      message = phr_txt(
-        "Could not locate reference_indicator_bank.xlsx; returning empty indicator bank."
-      ),
-      hint = phr_txt(
-        "Ensure the 'inst/resources/reference_indicator_bank.xlsx' file is present in the package installation."
-      )
-    )
-    return(data.frame())
-  }
-
-  bank <- phrutils::phr_try(
-    readxl::read_xlsx(file),
-    on_error = "warn",
-    origin = "load_indicator_bank",
-    hint = "Check that reference_indicator_bank.xlsx is a valid Excel file."
-  )
-
-  if (is.null(bank) || nrow(bank) == 0) {
-    return(data.frame())
-  }
-
-  # Coerce to plain data frame
-  bank <- as.data.frame(bank, stringsAsFactors = FALSE)
-
-  bank
-}
-
-
 #' Validate an objective schema data frame
 #'
 #' Checks that a data frame conforms to the expected objective schema
@@ -184,7 +82,7 @@ validate_objective_schema <- function(schema, soft = FALSE) {
           origin = origin,
           message = phr_txt("Objective schema must be a data frame."),
           hint = phr_txt(
-            "Use load_objective_schema() to obtain the default schema."
+            "Use the Framework master_objectives_schema to obtain the default schema."
           )
         )
       }
@@ -268,7 +166,6 @@ validate_objective_schema <- function(schema, soft = FALSE) {
   )
 }
 
-
 #' Filter the objective schema by sector
 #'
 #' Returns the subset of an objective schema data frame that matches one or
@@ -282,7 +179,6 @@ filter_objective_schema_by_sector <- function(schema, sectors) {
   validate_objective_schema(schema, soft = FALSE)
   schema[schema$sector %in% sectors, ]
 }
-
 
 #' Return the required column names for an objective schema
 #'

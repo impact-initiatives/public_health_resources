@@ -65,7 +65,7 @@ protocol <- Protocol$new(
   assessment_title = "Example Assessment",
   country_name = "Example Country",
   month_year = "January 2027",
-  framework_type = "ana"
+  framework = my_framework  # any Framework subclass, e.g. iphraApp::ANAFramework$new()
 )
 
 protocol$add_tools(tool_type = "household", tool_name = "household")
@@ -81,7 +81,7 @@ protocol$diagnose_coherence()
   \if{html}{\out{<div class="r6-fields">}}
   \describe{
     \item{\code{framework}}{A \code{\link{Framework}} object (e.g.
-\code{\link{ANAFramework}}) that holds the master and adjusted
+a subclass supplied by the calling package) that holds the master and adjusted
 reference schemas and SVG diagrams for this protocol.  Assign a
 Framework instance to this field to associate a conceptual framework
 with the protocol.}
@@ -163,7 +163,8 @@ placeholder table of \code{NA} values when it has not been populated.}
   assessment_title = NULL,
   country_name = NULL,
   month_year = NULL,
-  framework_type = "none"
+  framework_type = "none",
+  framework = NULL
 )}
     \if{html}{\out{</div>}}
   }
@@ -173,9 +174,13 @@ placeholder table of \code{NA} values when it has not been populated.}
       \item{\code{assessment_title}}{Character. Title of the assessment}
       \item{\code{country_name}}{Character. Country where assessment takes place}
       \item{\code{month_year}}{Character. Month and year of data collection (e.g., "January 2024")}
-      \item{\code{framework_type}}{Character. Type of framework to initialise.  Must be
-one of \code{"none"} (creates a generic \code{\link{Framework}} object) or
-\code{"ana"} (creates an \code{\link{ANAFramework}} object).}
+      \item{\code{framework_type}}{Character. Kept for backward compatibility; only
+\code{"none"} (default) is accepted.  Concrete frameworks such as the ANA
+framework are defined in the calling application package and passed
+through \code{framework}.}
+      \item{\code{framework}}{Optional \code{\link{Framework}} object (or subclass) to
+associate with the protocol.  When \code{NULL} (default) a generic
+\code{Framework} is created.}
     }
     \if{html}{\out{</div>}}
   }

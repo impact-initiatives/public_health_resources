@@ -32,7 +32,7 @@ protocol$get(field = "..metadata", member = "created_datetime")
 
 # Test 2: Framework ####
 
-protocol$set(field = "framework", value = ANAFramework$new())
+protocol$set(field = "framework", value = iphraApp::ANAFramework$new())
 
 protocol$get(field = "framework", member = "master_objectives_schema")
 

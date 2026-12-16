@@ -62,7 +62,7 @@
 #'   assessment_title = "Example Survey",
 #'   country_name = "Example Country",
 #'   month_year = "January 2027",
-#'   framework_type = "ana"
+#'   framework = my_framework  # any Framework subclass, e.g. iphraApp::ANAFramework$new()
 #' )
 #'
 #' protocol$set_sampling_frame(frame_df)
@@ -122,8 +122,11 @@ SurveyProtocol <- R6::R6Class(
     #' @param assessment_title Character. Title of the assessment
     #' @param country_name Character. Country where assessment takes place
     #' @param month_year Character. Month and year of data collection (e.g., "January 2024")
-    #' @param framework_type Character. Type of framework to initialise.  One of
-    #'   \code{"none"} or \code{"ana"}.  Defaults to \code{"none"}.
+    #' @param framework_type Character. Kept for backward compatibility; only
+    #'   \code{"none"} (default) is accepted.
+    #' @param framework Optional \code{\link{Framework}} object (or subclass)
+    #'   to associate with the protocol.  Defaults to \code{NULL} (generic
+    #'   \code{Framework}).  Concrete frameworks live in the calling app package.
     #' @param sampling_frame Optional data frame to initialise the
     #'   \code{\link{SamplingFrame}} with.  When \code{NULL} (default), an empty
     #'   \code{SamplingFrame} is created.
@@ -133,14 +136,16 @@ SurveyProtocol <- R6::R6Class(
       country_name = NULL,
       month_year = NULL,
       framework_type = "none",
-      sampling_frame = NULL
+      sampling_frame = NULL,
+      framework = NULL
     ) {
       origin <- "SurveyProtocol$initialize"
       super$initialize(
         assessment_title = assessment_title,
         country_name = country_name,
         month_year = month_year,
-        framework_type = framework_type
+        framework_type = framework_type,
+        framework = framework
       )
       private$..touch(
         log = TRUE,

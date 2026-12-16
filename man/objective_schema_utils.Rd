@@ -4,10 +4,9 @@
 \alias{objective_schema_utils}
 \title{Objective Schema Utility Functions}
 \description{
-Functions for loading and validating the objective schema used in Protocol
-planning.  The default objectives schema is loaded from the bundled
-\code{reference_objectives.xlsx} resource file, and the indicator bank is
-loaded from \code{reference_indicator_bank.xlsx}.  Together these files list
-standard humanitarian objectives and their associated indicators across
-sectors (General, Health, FSL, WASH, Nutrition, Shelter).
+Functions for validating and filtering the objective schema used in
+Protocol planning.  The package itself ships no reference objectives or
+indicator bank: concrete frameworks (for example the ANA framework in
+\pkg{iphraApp}) own their reference files and load them into a
+\code{\link{Framework}} object.
 }

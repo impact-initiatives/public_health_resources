@@ -56,7 +56,7 @@
 #'   assessment_title = "Example Assessment",
 #'   country_name = "Example Country",
 #'   month_year = "January 2027",
-#'   framework_type = "ana"
+#'   framework = my_framework  # any Framework subclass, e.g. iphraApp::ANAFramework$new()
 #' )
 #'
 #' protocol$add_tools(tool_type = "household", tool_name = "household")
@@ -71,7 +71,7 @@ Protocol <- R6::R6Class(
   inherit = Document,
   public = list(
     #' @field framework A \code{\link{Framework}} object (e.g.
-    #'   \code{\link{ANAFramework}}) that holds the master and adjusted
+    #'   a subclass supplied by the calling package) that holds the master and adjusted
     #'   reference schemas and SVG diagrams for this protocol.  Assign a
     #'   Framework instance to this field to associate a conceptual framework
     #'   with the protocol.
@@ -108,15 +108,20 @@ Protocol <- R6::R6Class(
     #' @param assessment_title Character. Title of the assessment
     #' @param country_name Character. Country where assessment takes place
     #' @param month_year Character. Month and year of data collection (e.g., "January 2024")
-    #' @param framework_type Character. Type of framework to initialise.  Must be
-    #'   one of \code{"none"} (creates a generic \code{\link{Framework}} object) or
-    #'   \code{"ana"} (creates an \code{\link{ANAFramework}} object).
+    #' @param framework_type Character. Kept for backward compatibility; only
+    #'   \code{"none"} (default) is accepted.  Concrete frameworks such as the ANA
+    #'   framework are defined in the calling application package and passed
+    #'   through \code{framework}.
+    #' @param framework Optional \code{\link{Framework}} object (or subclass) to
+    #'   associate with the protocol.  When \code{NULL} (default) a generic
+    #'   \code{Framework} is created.
     #' @return A new Protocol object
     initialize = function(
       assessment_title = NULL,
       country_name = NULL,
       month_year = NULL,
-      framework_type = "none"
+      framework_type = "none",
+      framework = NULL
     ) {
       origin <- "Protocol$initialize"
 
@@ -129,13 +134,15 @@ Protocol <- R6::R6Class(
             name = origin,
             message = private$..phr_txt("Starting initialization of Protocol '{assessment_title}'.")
           )
-          valid_fw_types <- c("none", "ana")
           phrutils::phr_assert(
-            is.character(framework_type) &&
-              length(framework_type) == 1 &&
-              framework_type %in% valid_fw_types,
+            identical(framework_type, "none"),
+            message = "framework_type must be 'none'; supply framework-specific objects (e.g. an ANAFramework from iphraApp) through the `framework` argument.",
+            origin = "Protocol$initialize"
+          )
+          phrutils::phr_assert(
+            is.null(framework) || inherits(framework, "Framework"),
             message = private$..phr_txt(
-              "framework_type must be one of: {paste(valid_fw_types, collapse=', ')}."
+              "framework must be NULL or a Framework object."
             ),
             origin = "Protocol$initialize"
           )
@@ -228,11 +235,7 @@ Protocol <- R6::R6Class(
           self$issues <- list()
           self$issues_coherence <- list()
 
-          self$framework <- if (framework_type == "ana") {
-            ANAFramework$new()
-          } else {
-            Framework$new()
-          }
+          self$framework <- framework %||% Framework$new()
           private$..sync_state()
 
           phrutils::phr_message(
@@ -241,12 +244,13 @@ Protocol <- R6::R6Class(
           )
         },
         step = private$..phr_txt("Initializing Protocol"),
-        hint = private$..phr_txt("Check framework_type and the default templates.")
+        hint = private$..phr_txt("Check the framework argument and the default templates.")
       )
       if (phrutils::phr_failed(result)) {
         private$..touch(log = TRUE, touch = FALSE, name = origin, display = TRUE, message = result$error, level = "error")
         phrutils::phr_error(message = result$error, origin = origin, hint = result$hint)
       }
+      framework_type <- class(self$framework)[1]
 
       private$..touch(
         log = TRUE,
@@ -482,7 +486,7 @@ Protocol <- R6::R6Class(
               origin = origin,
               message = private$..phr_txt("Objective schema must be a data frame."),
                             hint = private$..phr_txt(
-                "Use load_objective_schema() to obtain the default schema."
+                "Use the Framework master_objectives_schema to obtain the default schema."
               )
             )
           }
@@ -553,7 +557,7 @@ Protocol <- R6::R6Class(
           }
         },
         step = private$..phr_txt("Validating objective schema"),
-        hint = private$..phr_txt("Use load_objective_schema() to obtain the default schema.")
+        hint = private$..phr_txt("Use the Framework master_objectives_schema to obtain the default schema.")
       )
       if (phrutils::phr_failed(result)) {
         private$..touch(log = TRUE, touch = FALSE, name = origin, display = TRUE, message = result$error, level = "error")

@@ -7,7 +7,7 @@ make_qa <- function() {
   )
   suppressWarnings(suppressMessages(QualDataAnalytics$new(
     data = df,
-    framework = ANAFramework$new(),
+    framework = Framework$new(),
     variable_map = list(fsl_food_types = "fsl_food_types", ki_role = "ki_role"),
     variable_label = list(fsl_food_types = "Food types", ki_role = "Role"),
     value_label = list(

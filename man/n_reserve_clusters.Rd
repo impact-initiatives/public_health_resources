@@ -30,6 +30,7 @@ The filtering of non-selected PSUs is performed by the caller (e.g.
 Determine the number of reserve clusters
 
 Determine the number of reserve clusters to add based on the main draw size.
-Returns 3 for n_main <= 10, 4 for n_main <= 20, and 5 for n_main > 20.
+Returns 3 for n_main <= 10, 4 for n_main <= 20, and 5 for n_main > 20,
+unless an override is active (see \code{with_reserve_override()}).
 }
 \keyword{internal}

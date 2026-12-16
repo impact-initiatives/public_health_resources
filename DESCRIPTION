@@ -60,7 +60,6 @@ Config/testthat/edition: 3
 Collate:
     'class_asset.R'
     'class_document.R'
-    'class_ana_framework.R'
     'class_cleaning_log.R'
     'class_data.R'
     'class_data_analytics.R'
@@ -110,6 +109,7 @@ Collate:
     'utils_quality_analyisis_outputs.R'
     'utils_quality_tests.R'
     'utils_quant_data_analysis.R'
+    'utils_resource_path.R'
     'utils_sample_drawing.R'
     'utils_sample_size.R'
     'utils_sampling_frame.R'

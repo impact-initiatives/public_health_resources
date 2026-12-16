@@ -13,8 +13,9 @@ conceptual framework, and an adjusted SVG diagram derived from the master
 and trimmed to the selected objectives.
 
 Subclasses are responsible for loading domain-specific master schemas and
-master SVG diagrams.  Use \code{\link{ANAFramework}} for the ANA
-(Area-based Needs Assessment) conceptual framework.
+master SVG diagrams.  Concrete frameworks, such as the ANA (Area-based Needs
+Assessment) framework, are defined in the application packages that own
+their reference files.
 }
 \section{Super class}{
 \code{\link[phr:Asset]{Asset}} -> \code{Framework}
@@ -428,7 +429,7 @@ Filters \code{master_objectives_schema} to retain matching rows and
 stores the result as \code{modified_objectives_schema}.  The column used
 for matching is determined automatically: if \code{master_objectives_schema}
 contains an \code{objective_code} column, filtering is done on that column
-(useful for \code{ANAFramework} which uses numeric objective codes);
+(useful for frameworks that use numeric objective codes, such as the ANA framework);
 otherwise \code{short_objective} is used.  When \code{objective_codes} is
 \code{NULL} or an empty vector the method first checks whether
 \code{primary_objectives} or \code{secondary_objectives} are set on the

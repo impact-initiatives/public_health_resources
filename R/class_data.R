@@ -2380,22 +2380,7 @@ Data <- R6::R6Class(
       private$..phr_try(
         {
 
-          sys_args <- as.list(filename)
-          if (!"package" %in% names(sys_args)) sys_args$package <- "phr"
-
-          # Packages loaded with pkgload::load_all() are invisible to
-          # system.file() called from phr, so fall back to pkgload's shim.
-          schema_path <- do.call(system.file, sys_args)
-          if (
-            !nzchar(schema_path) &&
-            requireNamespace("pkgload", quietly = TRUE) &&
-            isTRUE(tryCatch(
-              pkgload::is_dev_package(sys_args$package),
-              error = function(e) FALSE
-            ))
-          ) {
-            schema_path <- do.call(pkgload::shim_system.file, sys_args)
-          }
+          schema_path <- phr_resource_path(filename)
 
           df_schema <- tryCatch(
             readxl::read_xlsx(schema_path),
@@ -2420,7 +2405,7 @@ Data <- R6::R6Class(
                 df_schema,
                 required_cols = required_cols,
                 origin = paste0(
-                  "DataAnalytics$validate_",
+                  "Data$validate_",
                   schema_name,
                   "_schema"
                 )
@@ -2487,7 +2472,7 @@ Data <- R6::R6Class(
         on_error = "warn",
         origin = paste0(
           dataset_name,
-          "DataAnalytics$initialize_",
+          "Data$initialize_",
           schema_name,
           "_schema"
         )

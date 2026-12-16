@@ -177,112 +177,9 @@ test_that("Protocol framework data is serialisable", {
   expect_equal(nrow(p$framework$master_objectives_schema), 1)
 })
 
-test_that("ANAFramework initializes with master_objectives_schema from reference_objectives.xlsx", {
-  skip_if_not(
-    (file.exists(system.file(
-      "resources",
-      "reference_objectives.xlsx",
-      package = "phr"
-    )) ||
-      file.exists(file.path("resources", "reference_objectives.xlsx"))) &&
-      (file.exists(system.file(
-        "resources",
-        "reference_indicator_bank.xlsx",
-        package = "phr"
-      )) ||
-        file.exists(file.path("resources", "reference_indicator_bank.xlsx"))),
-    "reference_objectives.xlsx or reference_indicator_bank.xlsx not available"
-  )
-  suppressMessages(af <- ANAFramework$new())
-  expect_true(is.data.frame(af$master_objectives_schema))
-  expect_gt(nrow(af$master_objectives_schema), 0)
-})
-
-test_that("ANAFramework initializes with master_indicator_bank from reference_indicator_bank.xlsx", {
-  skip_if_not(
-    (file.exists(system.file(
-      "resources",
-      "reference_objectives.xlsx",
-      package = "phr"
-    )) ||
-      file.exists(file.path("resources", "reference_objectives.xlsx"))) &&
-      (file.exists(system.file(
-        "resources",
-        "reference_indicator_bank.xlsx",
-        package = "phr"
-      )) ||
-        file.exists(file.path("resources", "reference_indicator_bank.xlsx"))),
-    "reference_objectives.xlsx or reference_indicator_bank.xlsx not available"
-  )
-  suppressMessages(af <- ANAFramework$new())
-  expect_true(is.data.frame(af$master_indicator_bank))
-  expect_gt(nrow(af$master_indicator_bank), 0)
-})
-
-test_that("ANAFramework initializes modified_indicator_bank equal to master_indicator_bank", {
-  skip_if_not(
-    (file.exists(system.file(
-      "resources",
-      "reference_objectives.xlsx",
-      package = "phr"
-    )) ||
-      file.exists(file.path("resources", "reference_objectives.xlsx"))) &&
-      (file.exists(system.file(
-        "resources",
-        "reference_indicator_bank.xlsx",
-        package = "phr"
-      )) ||
-        file.exists(file.path("resources", "reference_indicator_bank.xlsx"))),
-    "reference_objectives.xlsx or reference_indicator_bank.xlsx not available"
-  )
-  suppressMessages(af <- ANAFramework$new())
-  expect_equal(nrow(af$modified_indicator_bank), nrow(af$master_indicator_bank))
-})
-
-test_that("ANAFramework inherits Framework methods", {
-  skip_if_not(
-    (file.exists(system.file(
-      "resources",
-      "reference_objectives.xlsx",
-      package = "phr"
-    )) ||
-      file.exists(file.path("resources", "reference_objectives.xlsx"))) &&
-      (file.exists(system.file(
-        "resources",
-        "reference_indicator_bank.xlsx",
-        package = "phr"
-      )) ||
-        file.exists(file.path("resources", "reference_indicator_bank.xlsx"))),
-    "reference_objectives.xlsx or reference_indicator_bank.xlsx not available"
-  )
-  suppressMessages(af <- ANAFramework$new())
-  expect_true(inherits(af, "Framework"))
-})
-
 test_that("create_framework returns a Framework object", {
   suppressMessages(fw <- create_framework())
   expect_true(inherits(fw, "Framework"))
-})
-
-test_that("Protocol$new() with framework_type='ana' creates an ANAFramework", {
-  skip_if_not(
-    (file.exists(system.file(
-      "resources",
-      "reference_objectives.xlsx",
-      package = "phr"
-    )) ||
-      file.exists(file.path("resources", "reference_objectives.xlsx"))) &&
-      (file.exists(system.file(
-        "resources",
-        "reference_indicator_bank.xlsx",
-        package = "phr"
-      )) ||
-        file.exists(file.path("resources", "reference_indicator_bank.xlsx"))),
-    "reference_objectives.xlsx or reference_indicator_bank.xlsx not available"
-  )
-  suppressMessages(p <- Protocol$new(framework_type = "ana"))
-  expect_true(inherits(p$framework, "ANAFramework"))
-  expect_true(inherits(p$framework, "Framework"))
 })
 
 test_that("restore_framework reconstructs a Framework from exported data", {
@@ -313,13 +210,41 @@ test_that("restore_framework reconstructs a Framework from exported data", {
   expect_false(is.null(restored$master_svg))
 })
 
-test_that("Protocol initializes with a Framework object by default (framework_type='none')", {
+test_that("Protocol initializes with a Framework object by default", {
   suppressMessages(p <- Protocol$new())
   expect_true(inherits(p$framework, "Framework"))
 })
 
-test_that("Protocol$new() rejects invalid framework_type", {
-  expect_error(Protocol$new(framework_type = "bogus"))
+
+test_that("Protocol$new() rejects framework_type = 'ana' (ANA lives in iphraApp)", {
+  expect_error(Protocol$new(framework_type = "ana"))
+  suppressMessages(p <- Protocol$new(framework_type = "none"))
+  expect_true(inherits(p$framework, "Framework"))
+})
+test_that("Protocol$new() rejects a non-Framework framework argument", {
+  expect_error(Protocol$new(framework = "bogus"))
+})
+
+test_that("Protocol$new() uses a supplied Framework subclass", {
+  Custom <- R6::R6Class("CustomFramework", inherit = Framework)
+  suppressMessages(p <- Protocol$new(framework = Custom$new()))
+  expect_true(inherits(p$framework, "CustomFramework"))
+})
+
+test_that("restore_framework restores via framework_constructors and warns without one", {
+  Custom <- R6::R6Class("CustomFramework", inherit = Framework)
+  data <- list(class = "CustomFramework")
+  suppressMessages(
+    fw <- restore_framework(
+      data,
+      framework_constructors = list(CustomFramework = function() Custom$new())
+    )
+  )
+  expect_true(inherits(fw, "CustomFramework"))
+  suppressMessages(
+    expect_warning(fw2 <- restore_framework(data))
+  )
+  expect_false(inherits(fw2, "CustomFramework"))
 })
 
 test_that("Protocol framework field can be replaced with another Framework object", {
@@ -351,90 +276,6 @@ test_that("Protocol initializes with a default framework", {
   suppressMessages(p <- Protocol$new())
   expect_false(is.null(p$framework))
   expect_true(inherits(p$framework, "Framework"))
-})
-
-# ---- ANAFramework additional method tests ----
-
-.skip_if_no_ana_resources <- function() {
-  skip_if_not(
-    (file.exists(system.file(
-      "resources",
-      "reference_objectives.xlsx",
-      package = "phr"
-    )) ||
-      file.exists(file.path("resources", "reference_objectives.xlsx"))) &&
-      (file.exists(system.file(
-        "resources",
-        "reference_indicator_bank.xlsx",
-        package = "phr"
-      )) ||
-        file.exists(file.path("resources", "reference_indicator_bank.xlsx"))),
-    "ANA resources not available"
-  )
-}
-
-test_that("ANAFramework auto-loads master_svg from ana_framework.svg", {
-  .skip_if_no_ana_resources()
-  suppressMessages(af <- ANAFramework$new())
-  expect_false(is.null(af$master_svg))
-  expect_true(nzchar(af$master_svg))
-  expect_true(grepl("<svg", af$master_svg))
-})
-
-test_that("ANAFramework inherits modify_adjusted_schema from Framework and filters by objective_code", {
-  .skip_if_no_ana_resources()
-  suppressMessages(af <- ANAFramework$new())
-  skip_if(is.null(af$master_objectives_schema))
-  skip_if(!"objective_code" %in% names(af$master_objectives_schema))
-
-  available_codes <- unique(af$master_objectives_schema$objective_code)
-  skip_if(length(available_codes) == 0)
-
-  code <- available_codes[[1]]
-  suppressMessages(af$modify_adjusted_schema(code))
-  expect_true(is.data.frame(af$modified_objectives_schema))
-  expect_true(nrow(af$modified_objectives_schema) > 0)
-  expect_true(all(af$modified_objectives_schema$objective_code == code))
-})
-
-test_that("ANAFramework inherited modify_adjusted_schema errors without master_objectives_schema", {
-  suppressMessages(af <- ANAFramework$new())
-  af$master_objectives_schema <- NULL
-  expect_error(af$modify_adjusted_schema(101))
-})
-
-test_that("ANAFramework$modify_adjusted_svg colours correct sub_pillar blocks", {
-  .skip_if_no_ana_resources()
-  suppressMessages(af <- ANAFramework$new())
-  skip_if(is.null(af$master_objectives_schema) || is.null(af$master_svg))
-  skip_if(!"objective_code" %in% names(af$master_objectives_schema))
-
-  available_codes <- unique(af$master_objectives_schema$objective_code)
-  available_codes <- available_codes[!is.na(available_codes)]
-  skip_if(length(available_codes) == 0)
-
-  af$primary_objectives <- available_codes[1]
-  suppressMessages(af$modify_adjusted_svg())
-
-  expect_false(is.null(af$adjusted_svg))
-  expect_true(nzchar(af$adjusted_svg))
-})
-
-test_that("ANAFramework$modify_adjusted_svg warns when master_svg is NULL", {
-  suppressMessages(af <- ANAFramework$new())
-  af$master_svg <- NULL
-  schema <- data.frame(
-    sector = "Health",
-    pillar = "Morbidity",
-    sub_pillar = "HealthStatus",
-    short_objective = "H1",
-    text_objective = "Obj 1",
-    objective_code = 1L,
-    stringsAsFactors = FALSE
-  )
-  af$master_objectives_schema <- schema
-  af$modified_objectives_schema <- schema
-  expect_warning(af$modify_adjusted_svg())
 })
 
 # ---- Framework$modify_indicator_bank tests ----
@@ -921,36 +762,6 @@ test_that("Framework$modify_adjusted_svg leaves unselected sub-pillars white", {
   expect_false(grepl('#DDA0DD', fw$adjusted_svg))
   # The adjusted SVG must still contain SP2
   expect_true(grepl('id="SP2"', fw$adjusted_svg))
-})
-
-test_that("ANAFramework initializes adjusted_svg to match master_svg", {
-  .skip_if_no_ana_resources()
-  suppressMessages(af <- ANAFramework$new())
-  skip_if(is.null(af$master_svg))
-  expect_equal(af$adjusted_svg, af$master_svg)
-})
-
-test_that("ANAFramework$modify_adjusted_svg uses objective codes to colour sub-pillars", {
-  .skip_if_no_ana_resources()
-  suppressMessages(af <- ANAFramework$new())
-  skip_if(is.null(af$master_objectives_schema) || is.null(af$master_svg))
-  skip_if(!"objective_code" %in% names(af$master_objectives_schema))
-
-  available_codes <- unique(af$master_objectives_schema$objective_code)
-  available_codes <- available_codes[!is.na(available_codes)]
-  skip_if(length(available_codes) < 2)
-
-  af$primary_objectives <- available_codes[1]
-  af$secondary_objectives <- available_codes[2]
-  suppressMessages(af$modify_adjusted_svg())
-
-  expect_false(is.null(af$adjusted_svg))
-  expect_true(nzchar(af$adjusted_svg))
-  # At least one coloured block should appear
-  has_colour <- grepl("#90EE90", af$adjusted_svg) ||
-    grepl("#ADD8E6", af$adjusted_svg) ||
-    grepl("#DDA0DD", af$adjusted_svg)
-  expect_true(has_colour)
 })
 
 # ---- New default-objective behaviour for modify_adjusted_schema ----

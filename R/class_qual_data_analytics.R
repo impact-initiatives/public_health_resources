@@ -70,7 +70,7 @@ QualDataAnalytics <- R6::R6Class(
           phrutils::phr_error(
             message = "A Framework object must be supplied to QualDataAnalytics.",
             origin = paste0(dataset_name, "$initialize"),
-            hint = "Pass e.g. ANAFramework$new() as `framework`."
+            hint = "Pass a Framework object (or subclass) as `framework`."
           )
         }
         if (!is.null(data) && !is.data.frame(data)) {

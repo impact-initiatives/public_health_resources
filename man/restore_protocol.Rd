@@ -4,12 +4,15 @@
 \alias{restore_protocol}
 \title{Restore protocol object from exported data}
 \usage{
-restore_protocol(protocol_data)
+restore_protocol(protocol_data, framework_constructors = list())
 }
 \arguments{
 \item{protocol_data}{List. Legacy exported protocol data (a list with a
 \code{metadata} element, as previously produced by the old
 \code{export_protocol()} method).}
+
+\item{framework_constructors}{Named list of constructors for framework
+subclasses defined outside phr; see \code{\link{restore_framework}}.}
 }
 \value{
 A new Protocol or SurveyProtocol object with restored data
