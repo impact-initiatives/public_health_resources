@@ -1378,11 +1378,12 @@ xlsform_check_variable_order <- function(
           "' column."
         )
 
+        # msg contains literal "${...}", so it must not go through glue
         issues <- c(
           issues,
           list(list(
             row = as.integer(i),
-            message = phr_txt(msg, default = msg)
+            message = msg
           ))
         )
 
@@ -1412,7 +1413,7 @@ xlsform_check_variable_order <- function(
           issues,
           list(list(
             row = as.integer(i),
-            message = phr_txt(msg, default = msg)
+            message = msg
           ))
         )
       }

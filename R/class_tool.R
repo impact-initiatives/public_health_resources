@@ -380,7 +380,7 @@ Tool <- R6::R6Class(
         phrutils::phr_error(message = result$error, origin = origin, hint = result$hint)
       }
 
-      n_errors <- length(private$..issues)
+      n_errors <- nrow(private$..issues)
 
       if(n_errors > 0 ) {
         self$set(field = "..validated", value = FALSE)
@@ -756,7 +756,7 @@ Tool <- R6::R6Class(
 
       private$..phr_try({
 
-      sv <- private$..survey
+      sv <- private$..revised_survey
       if (is.null(sv) || nrow(sv) == 0) {
         return(invisible(NULL))
       }
@@ -783,11 +783,27 @@ Tool <- R6::R6Class(
         }
       }
 
-      # Check for Undefined or Forward References in relevant column
-      if ("relevant" %in% names(sv)) {
-        result <- xlsform_check_variable_order(sv, check_col = "relevant", name_col = "name")
-        if (!dup_result$valid) {
-          private$..record_issues(result$issues, check = "duplicate_names", sheet = "survey")
+      # Check for undefined or forward ${variable} references in every
+      # column that may contain them (including translated label/hint columns)
+      if ("name" %in% names(sv)) {
+        ref_cols <- grep(
+          paste0(
+            "^(relevant|constraint|calculation|repeat_count|choice_filter|",
+            "label|hint|guidance_hint|constraint_message|required_message)",
+            "(::.*)?$"
+          ),
+          names(sv),
+          value = TRUE
+        )
+        for (col in ref_cols) {
+          result <- xlsform_check_variable_order(sv, check_col = col, name_col = "name")
+          if (!result$valid) {
+            issues <- lapply(result$issues, function(iss) {
+              iss$column <- col
+              iss
+            })
+            private$..record_issues(issues, check = "variable_references", sheet = "survey")
+          }
         }
       }
 
