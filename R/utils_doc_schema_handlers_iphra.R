@@ -205,6 +205,8 @@ table_secondary_data_sources <- function(master_schema, secondary_data) {
       },
       character(1L)
     )
+    # Quarto's YAML 1.2 params can't carry NA; render missing values as blank.
+    vals[is.na(vals)] <- ""
     as.list(c(pr$label, vals, ""))
   })
 

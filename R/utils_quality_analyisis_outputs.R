@@ -12799,3 +12799,196 @@ table_quality_penalty_summary_by_group <- function(
     origin = origin
   )
 }
+
+#' Plot Histogram
+#'
+#' Histogram of a numeric variable, overall or with one panel per group.
+#' The bins are centred on the values: with \code{binwidth = 1} the first bin
+#' of a 0-12 score goes from -0.5 to 0.5, so each bar sits on one whole number.
+#' A dashed line marks the median (of each panel).
+#'
+#' @param survey_design A srvyr survey design object (or a data frame).
+#' @param numeric_var Character. Column name of the numeric variable.
+#' @param grouping Character. Optional column name: one panel per group. Default: NULL.
+#' @param binwidth Numeric. Width of the bins. Default: 1.
+#' @param weighted Logical. If TRUE, the bars are sums of weights. Default: FALSE.
+#' @param weights_col Character. Column name of the weights. Required if weighted = TRUE.
+#' @param show_median Logical. Draw a dashed line at the median. Default: TRUE.
+#' @param color_palette Character. Colour palette for the bars. Default: "reach3".
+#' @param title_name Character. Optional plot title.
+#' @param variable_label Character. Optional label of the numeric variable, used for the
+#'   title when title_name is NULL. Default: NULL.
+#' @param grouping_label Character. Optional label of the grouping variable, added to the
+#'   automatic title as ", by <grouping_label>". Default: NULL.
+#' @param subtitle Character. Optional text added after the automatic "n = ...".
+#' @param x_lab Character. Optional x-axis label. Default: the column name.
+#' @param y_lab Character. Optional y-axis label. Default: "Count" (or "Weighted count").
+#' @param ncol Numeric. Number of panel columns when grouping is used. Default: 4.
+#'
+#' @return A ggplot2 object.
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#'   plot_histogram(df, numeric_var = "wash_hwise4_score")
+#'   plot_histogram(df, numeric_var = "wash_hwise4_score", grouping = "enum_id")
+#' }
+plot_histogram <- function(
+    survey_design,
+    numeric_var,
+    grouping = NULL,
+    binwidth = 1,
+    weighted = FALSE,
+    weights_col = NULL,
+    show_median = TRUE,
+    color_palette = "reach3",
+    title_name = NULL,
+    variable_label = NULL,
+    grouping_label = NULL,
+    subtitle = NULL,
+    x_lab = NULL,
+    y_lab = NULL,
+    ncol = 4
+) {
+  origin <- "plot_histogram"
+
+  phrutils::phr_try(
+    {
+      df <- phrutils::phr_get_data_from_design(survey_design)
+
+      # Validate inputs
+      phrutils::phr_validate_not_null(numeric_var, origin = origin, soft = FALSE)
+      phrutils::phr_validate_columns(df, numeric_var, origin = origin, soft = FALSE)
+      phrutils::phr_validate_all_numeric(df[[numeric_var]], origin = origin, soft = FALSE)
+      phrutils::phr_validate_logical(weighted, origin = origin, soft = FALSE)
+      phrutils::phr_validate_logical(show_median, origin = origin, soft = FALSE)
+      if (!is.null(grouping)) {
+        phrutils::phr_validate_columns(df, grouping, origin = origin, soft = FALSE)
+      }
+      if (weighted) {
+        phrutils::phr_validate_not_null(weights_col, origin = origin, soft = FALSE)
+        phrutils::phr_validate_columns(df, weights_col, origin = origin, soft = FALSE)
+      }
+
+      # Keep the rows with a value (and a group), one weight per row
+      df <- df |>
+        dplyr::filter(!is.na(!!rlang::sym(numeric_var))) |>
+        dplyr::mutate(!!rlang::sym(numeric_var) := as.numeric(!!rlang::sym(numeric_var)))
+      if (!is.null(grouping)) {
+        df <- df |> dplyr::filter(!is.na(!!rlang::sym(grouping)))
+      }
+      df$hist_weight <- if (weighted) as.numeric(df[[weights_col]]) else 1
+
+      phrutils::phr_assert(
+        nrow(df) > 0,
+        phr_txt("No values to plot"),
+        origin = origin
+      )
+
+      # Labels
+      if (is.null(x_lab)) {
+        x_lab <- numeric_var
+      }
+      if (is.null(y_lab)) {
+        y_lab <- if (weighted) phr_txt("Weighted count") else phr_txt("Count")
+      }
+      auto_subtitle <- sprintf("n = %d", nrow(df))
+      if (weighted) {
+        auto_subtitle <- paste(auto_subtitle, "(weighted)")
+      }
+      if (!is.null(subtitle)) {
+        auto_subtitle <- paste0(auto_subtitle, "; ", subtitle)
+      }
+      bar_color <- phrutils::get_color_palette(type = color_palette, n = 1)[1]
+
+      # Histogram: center = 0 puts each bin on the values (-0.5 to 0.5, 0.5 to 1.5, ...)
+      g <- ggplot2::ggplot(
+        df,
+        ggplot2::aes(x = .data[[numeric_var]], weight = .data$hist_weight)
+      ) +
+        ggplot2::geom_histogram(
+          binwidth = binwidth,
+          center = 0,
+          fill = bar_color,
+          color = "white"
+        ) +
+        ggplot2::theme_minimal() +
+        ggplot2::labs(x = x_lab, y = y_lab, subtitle = auto_subtitle)
+
+      # One tick per bin when there are not too many bins
+      x_min <- floor(min(df[[numeric_var]]))
+      x_max <- ceiling(max(df[[numeric_var]]))
+      if ((x_max - x_min) / binwidth <= 30) {
+        g <- g + ggplot2::scale_x_continuous(breaks = seq(x_min, x_max, by = binwidth))
+      }
+
+      # One panel per group
+      if (!is.null(grouping)) {
+        g <- g +
+          ggplot2::facet_wrap(
+            ggplot2::vars(.data[[grouping]]),
+            ncol = ncol,
+            scales = "free_y"
+          )
+      }
+
+      # Median line (of each panel)
+      if (show_median) {
+        if (is.null(grouping)) {
+          median_df <- data.frame(median_val = stats::median(df[[numeric_var]]))
+        } else {
+          median_df <- df |>
+            dplyr::group_by(!!rlang::sym(grouping)) |>
+            dplyr::summarise(
+              median_val = stats::median(!!rlang::sym(numeric_var)),
+              .groups = "drop"
+            )
+        }
+        if (weighted) {
+          # weighted median, same helper as plot_boxplot
+          if (is.null(grouping)) {
+            median_df$median_val <- wtd_quantile(
+              df[[numeric_var]],
+              weights = df$hist_weight,
+              probs = 0.5
+            )
+          } else {
+            median_df <- df |>
+              dplyr::group_by(!!rlang::sym(grouping)) |>
+              dplyr::summarise(
+                median_val = wtd_quantile(
+                  !!rlang::sym(numeric_var),
+                  weights = .data$hist_weight,
+                  probs = 0.5
+                ),
+                .groups = "drop"
+              )
+          }
+        }
+        g <- g +
+          ggplot2::geom_vline(
+            data = median_df,
+            ggplot2::aes(xintercept = .data$median_val),
+            linetype = "dashed",
+            color = "grey30",
+            inherit.aes = FALSE
+          )
+      }
+
+      # Title, or one made from the labels
+      if (!is.null(title_name)) {
+        g <- g + ggplot2::ggtitle(title_name)
+      } else if (!is.null(variable_label)) {
+        auto_title <- paste(phr_txt("Distribution of"), variable_label)
+        if (!is.null(grouping)) {
+          auto_title <- paste0(auto_title, phr_txt(", by"), " ", grouping_label %||% grouping)
+        }
+        g <- g + ggplot2::ggtitle(auto_title)
+      }
+
+      return(g)
+    },
+    on_error = "warn",
+    origin = origin
+  )
+}
