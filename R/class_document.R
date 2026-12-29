@@ -217,6 +217,12 @@ Document <- R6::R6Class(
       all_params <- all_params[names(all_params) %in% declared_params]
       all_params <- Filter(Negate(is.null), all_params)
 
+      # Quarto writes params to YAML, which turns Date objects into day counts;
+      # send dates as ISO text so templates can read them with as.Date().
+      all_params <- lapply(all_params, function(x) {
+        if (inherits(x, c("Date", "POSIXt"))) format(x, "%Y-%m-%d") else x
+      })
+
       quarto::quarto_render(
         input = template_file,
         output_file = basename(output_file),
